@@ -97,3 +97,108 @@ test('Chromium file:// localStorage 被拒時，不誤報儲存、獨立 JSON �
   expect(file.equipment[0]?.id).toBe('EQ-HCT020');
   expect(file.release.approved).toBe(false);
 });
+
+// Same-version imports used to retain a prior test price in the still-mounted trial panel.
+test('Chromium file:// 同版本設定匯入即時撤下舊試算；輸入、編輯、錯誤匯入、重設與基準備份', async ({ page }) => {
+  await page.context().setOffline(true);
+  await page.goto(managerUrl);
+  const initial = syntheticConfig();
+  await upload(page, JSON.stringify(initial));
+  await expect(page.locator(qa('manager-status'))).toContainText('匯入成功');
+  await page.locator(qa('manager-tab-trial')).click();
+  const result = page.locator(qa('manager-trial-result'));
+  const qty = page.locator(qa('manager-trial-qty-EQ-HCT020'));
+  const area = page.locator(qa('manager-trial-area'));
+  const run = async () => {
+    await page.locator(qa('manager-trial-run')).click();
+    await expect(result).toHaveAttribute('data-status', 'test');
+    await expect(result).toContainText('測試，不是正式報價');
+    const raw = (await result.innerText()).match(/NT\$\s*[\d,]+\s*至\s*[\d,]+/u)?.[0];
+    expect(raw).toBeTruthy();
+    return raw?.replace(/\s+/gu, ' ');
+  };
+  await qty.fill('1');
+  const first = await run();
+  expect(first).toBe('NT$ 250,000 至 400,000');
+  expect(await captureJson(page, 'manager-export')).toEqual(initial);
+
+  // Observe actual DOM commits so a passive effect cannot hide a rendered stale result
+  // merely before the next Playwright auto-wait returns. No modifications to the application.
+  await page.evaluate(() => {
+    const capture = window as typeof window & { __qaStale?: boolean; __qaObserver?: MutationObserver };
+    capture.__qaStale = false;
+    capture.__qaObserver = new MutationObserver(() => {
+      const announced = document.querySelector('[data-qa="manager-status"]')?.textContent?.includes('匯入成功');
+      if (announced && document.querySelector('[data-qa="manager-trial-result"]')) capture.__qaStale = true;
+    });
+    capture.__qaObserver.observe(document.body, { childList: true, characterData: true, subtree: true });
+  });
+  const imported = structuredClone(initial);
+  imported.equipment[0].price = { amount: 1_500_000, taxIncluded: false };
+  expect(imported.configVersion).toBe(initial.configVersion);
+  await upload(page, JSON.stringify(imported));
+  await expect(page.locator(qa('manager-status'))).toContainText('匯入成功');
+  expect(await result.count()).toBe(0);
+  expect(await page.evaluate(() => {
+    const capture = window as typeof window & { __qaStale?: boolean; __qaObserver?: MutationObserver };
+    capture.__qaObserver?.disconnect();
+    return capture.__qaStale;
+  })).toBe(false);
+  await qty.fill('1');
+  const updated = await run();
+  expect(updated).toBe('NT$ 1,600,000 至 2,000,000');
+  expect(updated).not.toBe(first);
+  await area.fill('50');
+  expect(await result.count()).toBe(0);
+  await area.fill('20');
+  expect(await result.count()).toBe(0); // Reverting inputs must not resurrect an obsolete result.
+  await area.fill('50');
+  expect(await result.count()).toBe(0);
+  const resized = await run();
+  expect(resized).toBe('NT$ 1,750,000 至 2,150,000');
+  expect(resized).not.toBe(updated);
+  await qty.fill('2');
+  expect(await result.count()).toBe(0);
+  expect(await run()).toBe('NT$ 3,150,000 至 3,900,000');
+
+  // Change a real editor field; JSON current reflects the edit and baseline remains the import.
+  await page.locator(qa('manager-tab-equipment')).click();
+  const price = page.locator(qa('manager-field-equipment[0].price.amount'));
+  await expect(price).toHaveValue('1500000');
+  await price.fill('1700000');
+  const edited = structuredClone(imported);
+  edited.equipment[0].price = { amount: 1_700_000, taxIncluded: false };
+  expect(await captureJson(page, 'manager-backup')).toEqual(imported);
+  expect(await captureJson(page, 'manager-export')).toEqual(edited);
+  await page.locator(qa('manager-tab-trial')).click();
+  expect(await result.count()).toBe(0);
+  await qty.fill('1');
+  const editedRange = await run();
+  expect(editedRange).toBe('NT$ 1,800,000 至 2,250,000');
+  expect(editedRange).not.toBe(updated);
+
+  // Invalid same-version import cannot change the effective edited settings or baseline.
+  const broken = structuredClone(edited);
+  broken.equipment[0].price = { amount: -1, taxIncluded: false };
+  await upload(page, JSON.stringify(broken));
+  await expect(page.locator(qa('manager-errors'))).toBeVisible();
+  expect(await captureJson(page, 'manager-export')).toEqual(edited);
+  expect(await captureJson(page, 'manager-backup')).toEqual(imported);
+  await page.locator(qa('manager-tab-trial')).click();
+  expect(await result.count()).toBe(0);
+  await qty.fill('1');
+  expect(await run()).toBe(editedRange);
+
+  await page.locator(qa('manager-reset')).click();
+  await expect(page.locator(qa('manager-reset'))).toContainText('確定重設');
+  await page.locator(qa('manager-reset')).click();
+  expect(await result.count()).toBe(0);
+  expect(await captureJson(page, 'manager-export')).toEqual(draftConfig);
+  expect(await captureJson(page, 'manager-backup')).toEqual(draftConfig);
+  await page.locator(qa('manager-tab-trial')).click();
+  expect(await result.count()).toBe(0);
+  await qty.fill('1');
+  await page.locator(qa('manager-trial-run')).click();
+  await expect(result).toHaveAttribute('data-status','pending');
+  await expect(result).not.toContainText(/NT\$\s*[\d,]+/u);
+});

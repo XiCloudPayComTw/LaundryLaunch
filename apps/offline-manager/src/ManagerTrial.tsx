@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import type { Decoration, EstimateInput, Gas, Shape, WaterTowerLocation } from '@laundrylaunch/estimate-core';
 import { checkEditor, formatUnvalidated } from './config-editor.ts';
-import { runEditorTrial, type TrialRun } from './trial.ts';
+import { makeTrialScope, runEditorTrial, trialScopeMatches, type BoundTrial } from './trial.ts';
 
 const copy = { ready: '此處不產生正式報價', test: '內部測試試算', pending: '資料待確認', invalid: '條件未通過' };
 const formatTwd = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 0 });
@@ -17,31 +17,36 @@ const initialConditions = {
 };
 type TrialConditions = typeof initialConditions;
 
-export const ManagerTrial = ({ config }: { config: unknown }) => {
+export const ManagerTrial = ({ config, workspaceRevision }: { config: unknown; workspaceRevision: number }) => {
   const [conditions, setConditions] = useState<TrialConditions>(initialConditions);
   const [counts, setCounts] = useState<Record<string, number>>({});
-  const [trial, setTrial] = useState<TrialRun | null>(null);
-  const checked = checkEditor(formatUnvalidated(config));
+  const [inputRevision, setInputRevision] = useState(0);
+  const [snapshot, setSnapshot] = useState<BoundTrial | null>(null);
+  const checked = useMemo(() => checkEditor(formatUnvalidated(config)), [config]);
   const models = checked.ok ? checked.config.equipment.filter(model => model.enabled) : [];
   const regions = checked.ok ? checked.config.region : [];
   const county = regions.some(region => region.county === conditions.county) ? conditions.county : regions[0]?.county ?? '';
+  const input: EstimateInput = {
+    ...conditions, county, naturalGasConnection: conditions.gas === 'natural' ? 'unknown' : null,
+    equipment: conditions.mode === 'recommended' ? [] : models.flatMap(model =>
+      counts[model.id] > 0 ? [{ id: model.id, quantity: counts[model.id] }] : []),
+  };
+  const scope = makeTrialScope(config, workspaceRevision, inputRevision, input);
+  // Synchronous render guard: never render an old quote for one frame while effects catch up.
+  const trial = snapshot && trialScopeMatches(snapshot.scope, scope) ? snapshot.run : null;
 
   const set = <K extends keyof TrialConditions>(key: K, value: TrialConditions[K]) => {
     setConditions(previous => ({ ...previous, [key]: value }));
-    setTrial(null);
+    setInputRevision(previous => previous + 1);
   };
 
   const run = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!checked.ok) {
-      setTrial({ result: null, messages: ['請先修正設定驗證錯誤。', ...checked.errors.slice(0, 10)] });
+      setSnapshot({ scope, run: { result: null, messages: ['請先修正設定驗證錯誤。', ...checked.errors.slice(0, 10)] } });
       return;
     }
-    const input: EstimateInput = {
-      ...conditions, county, naturalGasConnection: conditions.gas === 'natural' ? 'unknown' : null,
-      equipment: models.flatMap(model => counts[model.id] > 0 ? [{ id: model.id, quantity: counts[model.id] }] : []),
-    };
-    setTrial(runEditorTrial(checked.config, input));
+    setSnapshot({ scope, run: runEditorTrial(checked.config, input) });
   };
 
   const testRange = checked.ok && checked.config.status === 'test' && trial?.result?.status === 'test'
@@ -106,12 +111,13 @@ export const ManagerTrial = ({ config }: { config: unknown }) => {
             onChange={event => {
               const value = event.currentTarget.valueAsNumber;
               setCounts(previous => ({ ...previous, [model.id]: Number.isFinite(value) ? value : 0 }));
-              setTrial(null);
+              setInputRevision(previous => previous + 1);
             }} />
         </label>)}</div>
       </fieldset>}
       <button type="submit" className="btn btn-dark" data-qa="manager-trial-run">執行本機試算</button>
     </form>
+    {snapshot && !trial && <p className="manager-notice" role="status" data-qa="manager-trial-stale">設定或試算條件已變更，先前結果已隱藏。請重新試算。</p>}
     {trial && <div className="manager-notice" role="status" data-qa="manager-trial-result" data-status={trial.result?.status ?? 'pending'}>
       <strong>{trial.result ? copy[trial.result.status] : '試算未出價'}</strong>
       {testRange && <p><strong>NT$ {formatTwd.format(testRange.min)} 至 {formatTwd.format(testRange.max)}</strong>（測試，不是正式報價）</p>}

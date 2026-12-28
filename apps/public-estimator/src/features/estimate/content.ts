@@ -1,6 +1,8 @@
 import type { Decoration, EstimateInput, Shape, WaterTowerLocation } from '@laundrylaunch/estimate-core'
 import type { Step } from './draft'
 
+export const PREVIEW_DISCLOSURE = '非正式驗收版｜非正式報價／價格待確認'
+
 export const stages = ['營業地區', '店面空間', '工程條件', '設備組合', '裝潢風格', '需求確認'] as const
 export const stageFor: Record<Step, number> = {
   county: 0, district: 0, area: 1, shape: 1, gas: 2, connection: 2, tower: 2,

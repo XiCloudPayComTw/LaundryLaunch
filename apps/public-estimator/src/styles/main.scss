@@ -37,6 +37,13 @@ a, button, input, select { -webkit-tap-highlight-color: transparent; }
 .site-shell { display: flex; flex-direction: column; min-height: 100vh; min-height: 100svh; }
 .site-width { width: min(calc(100% - 2rem), 72rem); margin-inline: auto; }
 .site-header { border-bottom: 1px solid var(--stroke); }
+.preview-disclosure {
+  width: 100%; padding: .58rem 0; background: var(--quiet); color: var(--ink);
+  border-bottom: 1px solid var(--stroke); font-weight: 650; font-size: .79rem;
+  line-height: 1.5; text-align: center; overflow-wrap: anywhere;
+}
+.preview-disclosure .site-width { display: block; }
+.intro-identity .preview-disclosure { border: 1px solid var(--stroke); border-radius: .38rem; }
 .site-header-inner { display: flex; justify-content: space-between; align-items: center; gap: .75rem; min-height: 4rem; }
 .site-kicker { font-size: .75rem; color: var(--subtle); white-space: nowrap; }
 .brand-link { text-decoration: none; }

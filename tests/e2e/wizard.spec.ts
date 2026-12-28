@@ -9,8 +9,15 @@ import { syntheticConfig, syntheticInput } from '../fixtures/synthetic.ts';
 
 const qa = (name: string): string => '[data-qa="' + name + '"]';
 const step = (page: Page, name: string) => page.locator('main[data-step="' + name + '"]');
+const PREVIEW_LABEL = '非正式驗收版｜非正式報價／價格待確認';
+const previewNotice = async (page: Page) => {
+  const notice = page.locator(qa('preview-notice'));
+  await expect(notice).toBeVisible();
+  await expect(notice).toHaveText(PREVIEW_LABEL);
+};
 const ready = async (page: Page, name: string) => {
   await expect(step(page, name)).toBeVisible();
+  await previewNotice(page);
   // The app's anti-double-click guard and its transition are deliberately left intact.
   // A deterministic in-browser clock advances it between actual interactions.
   await page.clock.runFor(420);
@@ -23,6 +30,7 @@ const start = async (page: Page) => {
   await page.clock.install();
   await page.goto('./');
   await expect(page.locator(qa('intro-skip'))).toHaveCount(0);
+  await previewNotice(page);
   await page.locator(qa('start-estimate')).click();
   await ready(page, 'county');
 };
@@ -102,6 +110,7 @@ for (const width of [320, 375, 390, 430, 1280]) {
     await noOverflow(page);
     await page.reload();
     await expect(step(page, 'resume')).toBeVisible();
+    await previewNotice(page);
     await page.locator(qa('resume-draft')).click();
     await ready(page, 'equipment');
     await expect(page.getByLabel('HCT020 已選 1 台', { exact: true })).toBeVisible();
@@ -113,6 +122,16 @@ for (const width of [320, 375, 390, 430, 1280]) {
     await expect(page.locator(qa('result-status'))).toContainText('價格待確認');
     await expect(step(page, 'result')).not.toContainText(/NT\$\s*[\d,]+/);
     await noOverflow(page);
+    if (width === 390) {
+      // Real responsive reflow on the same loaded result, not five isolated mock DOMs.
+      await page.setViewportSize({ width: 844, height: 390 });
+      await previewNotice(page);
+      await noOverflow(page);
+      await expect(page.locator(qa('result-status'))).toHaveAttribute('data-status', 'pending');
+      await page.setViewportSize({ width, height: 844 });
+      await noOverflow(page);
+      await previewNotice(page);
+    }
 
     const event = page.waitForEvent('download');
     await page.locator(qa('download-png')).click();
@@ -130,6 +149,7 @@ for (const width of [320, 375, 390, 430, 1280]) {
     expect(bytes.length).toBeGreaterThan(4096);
     const labels = await page.evaluate(() => (window as Window & { __qaDrawn?: string[] }).__qaDrawn ?? []);
     const printed = labels.join('');
+    expect(printed).toContain(PREVIEW_LABEL);
     expect(printed).toContain('非正式需求摘要');
     expect(printed).toContain('價格待確認');
     expect(printed).toContain('HCT020');
@@ -224,6 +244,7 @@ test('Intro 真實動畫開場可略過、頁面重整後不重播；偏好減�
   await page.clock.install();
   await page.goto('./');
   await expect(page.locator(qa('intro-skip'))).toBeFocused();
+  await previewNotice(page);
   await page.locator(qa('intro-skip')).press('Enter');
   await expect(page.locator(qa('start-estimate'))).toBeVisible();
   await page.reload();
@@ -235,6 +256,11 @@ test('Intro 真實動畫開場可略過、頁面重整後不重播；偏好減�
   expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true);
   await expect(page.locator(qa('intro-skip'))).toHaveCount(0);
   await expect(page.locator(qa('start-estimate'))).toBeVisible();
+  await previewNotice(page);
+  await page.getByRole('link', {name: '前往了解', exact:true}).click();
+  await expect(page).toHaveURL(/#\/explore$/u);
+  await previewNotice(page);
+  await noOverflow(page);
 });
 
 test('隔離合成設定的真實 DOM：已知空間過量從舊結果回到設備，無法送出', async ({ page }) => {

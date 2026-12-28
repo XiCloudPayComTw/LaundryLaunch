@@ -31,6 +31,7 @@ describe('PNG 內容與尺寸純邏輯（非 DOM）', () => {
     const image = estimatePngModel(input, altered.equipment, input.equipment, plausibleReady, altered, timestamp);
     assert.equal(image.status, 'draft');
     assert.equal(image.title, '非正式需求摘要');
+    assert.equal(image.previewLabel, '非正式驗收版｜非正式報價／價格待確認');
     assert.equal(image.amount, null);
     assert.equal(image.brand, null);
     assert.equal(image.logo, null);
@@ -49,13 +50,16 @@ describe('PNG 內容與尺寸純邏輯（非 DOM）', () => {
     const estimate = evaluateEstimate(site, testConfig);
     assert.equal(estimate.status, 'test');
     assert.ok(estimate.range);
-    assert.equal(estimatePngModel(site, draftConfig.equipment, site.equipment, estimate, testConfig, timestamp).amount, null);
+    const testImage = estimatePngModel(site, draftConfig.equipment, site.equipment, estimate, testConfig, timestamp);
+    assert.equal(testImage.amount, null);
+    assert.equal(testImage.previewLabel, '非正式驗收版｜非正式報價／價格待確認');
     const invalid = { ...draftConfig, status: 'production' } as const;
     assert.equal(estimatePngModel(site, invalid.equipment, site.equipment, plausibleReady, invalid, timestamp).amount, null);
     const template = productionShape();
     assert.equal(isProductionReady(template).ok, true);
     const approved = estimatePngModel(site, template.equipment, site.equipment, plausibleReady, template, timestamp);
     assert.equal(approved.status, 'estimate');
+    assert.equal(approved.previewLabel, null);
     assert.match(approved.amount ?? '', /950,000.*1,250,000/);
     assert.equal(approved.brand, template.brand.name);
     assert.equal(approved.logo, template.brand.logo);

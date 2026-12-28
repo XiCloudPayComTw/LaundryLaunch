@@ -16,19 +16,19 @@ const sections = [
 ] as const;
 type Section = typeof sections[number][0];
 
-interface Workspace { current: unknown; baseline: EstimateConfig; notice: string }
+interface Workspace { current: unknown; baseline: EstimateConfig; notice: string; revision: number }
 
 const emptyConfig = (): EstimateConfig => JSON.parse(initialText()) as EstimateConfig;
 const restore = (): Workspace => {
   const draft = emptyConfig();
   try {
     const restored = parseWorkspace(window.localStorage.getItem(workspaceKey));
-    if (restored?.ok) return { current: restored.config, baseline: restored.config,
+    if (restored?.ok) return { current: restored.config, baseline: restored.config, revision: 0,
       notice: '已載入先前儲存在這個瀏覽器的設定。請另下載備份。' };
-    return { current: draft, baseline: draft, notice: restored
+    return { current: draft, baseline: draft, revision: 0, notice: restored
       ? '舊的本機設定不相容，已顯示新草稿。原資料尚未覆寫，請用先前 JSON 備份核對後重建。' : '' };
   } catch {
-    return { current: draft, baseline: draft, notice: '本機儲存無法讀取。可正常使用，請下載 JSON 保留設定。' };
+    return { current: draft, baseline: draft, revision: 0, notice: '本機儲存無法讀取。可正常使用，請下載 JSON 保留設定。' };
   }
 };
 
@@ -70,7 +70,10 @@ const App = () => {
     setResetArmed(false);
     setReport(null);
     setAnnouncement('');
-    setWorkspace(old => ({ ...old, current: updateEditorField(old.current, path, value) }));
+    setWorkspace(old => {
+      const current = updateEditorField(old.current, path, value);
+      return current === old.current ? old : { ...old, current, revision: old.revision + 1 };
+    });
   };
   const context = { config: workspace.current, update };
 
@@ -84,7 +87,7 @@ const App = () => {
   const replaceWithImport = (result: EditorCheck) => {
     setReport(result);
     if (result.ok) {
-      setWorkspace({ current: result.config, baseline: result.config, notice: '' });
+      setWorkspace(previous => ({ current: result.config, baseline: result.config, notice: '', revision: previous.revision + 1 }));
       setAnnouncement('匯入成功。已把此檔作為新的差異比較基準，未上傳或發布。');
       setPasted('');
     } else {
@@ -169,7 +172,7 @@ const App = () => {
     }
     cancelImport();
     const draft = emptyConfig();
-    setWorkspace({ current: draft, baseline: draft, notice: '' });
+    setWorkspace(previous => ({ current: draft, baseline: draft, notice: '', revision: previous.revision + 1 }));
     setResetArmed(false);
     setReport(null);
     setAnnouncement('已重設目前頁面為 A 方案草稿，沒有覆寫之前存在瀏覽器的資料。');
@@ -180,7 +183,7 @@ const App = () => {
     const result = checkEditor(formatUnvalidated(workspace.current));
     if (!result.ok) return;
     setReport(null);
-    setWorkspace(previous => ({ ...previous, current: toEditingDraft(result.config) }));
+    setWorkspace(previous => ({ ...previous, current: toEditingDraft(result.config), revision: previous.revision + 1 }));
     setAnnouncement('已複製為可編輯草稿，發布核准與案例校正未沿用。');
   };
 
@@ -192,7 +195,7 @@ const App = () => {
     space: <SpaceSection context={context} />,
     branding: <BrandingSection context={context} />,
     rules: <RulesSection context={context} />,
-    trial: <ManagerTrial config={workspace.current} />,
+    trial: <ManagerTrial config={workspace.current} workspaceRevision={workspace.revision} />,
     validation: <>
       <button type="button" className="btn btn-dark" onClick={() => validate()} data-qa="manager-validate-current">驗證目前設定</button>
       {report?.ok && <details className="manager-card manager-json">

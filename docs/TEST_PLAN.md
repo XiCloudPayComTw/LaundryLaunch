@@ -9,3 +9,6 @@
 
 ## 第二批回歸
 保留前 50 項覆蓋；更新 A 型號／退役 ID、舊設定拒絕及草稿受影響項目重選、共享槽/實體台、欄位與空值、PNG 資料安全、真實 DOM 320/375/390/430px 與桌面、實際 resize/導覽/下載/離線 file:// 匯入儲存、降級及 draft/production 隔離。CI E2E 使用真實瀏覽器，明列未驗證事項；不把 HTTP 或 mock DOM 當成實機驗證。
+
+## 第二批 R1 回歸
+保留原 63 個單元與 11 個 Chromium E2E，新增實際 file:// 同版合法匯入/修改/重設/輸入改動即移除舊試算結果、非法匯入 rollback 及 JSON 現行/基準匯出語義。公版多 viewport 各步、PNG 及無價格、實際 resize；新增 preview guard、正式路徑／歷史拒絕、preview artifact isolation。遠端 CI 需核對同一 PR 最新 head；不得以純單元替代真實 Chromium、不得在 PR branch 部署。

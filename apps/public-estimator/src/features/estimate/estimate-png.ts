@@ -1,6 +1,6 @@
 import { isProductionReady } from '@laundrylaunch/estimate-core'
 import type { Equipment, EstimateConfig, EstimateInput, EstimateResult, EquipmentSelection } from '@laundrylaunch/estimate-core'
-import { connectionNames, decorationInfo, gasNames, shapeInfo, waterInfo } from './content'
+import { connectionNames, decorationInfo, gasNames, shapeInfo, waterInfo, PREVIEW_DISCLOSURE } from './content'
 
 export const PNG_WIDTH = 1080
 export const PNG_MIN_HEIGHT = 1920
@@ -14,6 +14,7 @@ type PngModel = {
   status: 'estimate' | 'draft'
   title: string
   amount: string | null
+  previewLabel: typeof PREVIEW_DISCLOSURE | null
   date: string
   brand: string | null
   logo: string | null
@@ -87,7 +88,7 @@ export const estimatePngModel = (
   }
   if (contact.length) sections.push({ title: '聯繫', lines: contact })
   return { status: amount ? 'estimate' : 'draft', title: amount ? '預估展店建置費用' : '非正式需求摘要',
-    amount, date: dateFormat.format(now), brand, logo, contact, sections }
+    amount, previewLabel: live ? null : PREVIEW_DISCLOSURE, date: dateFormat.format(now), brand, logo, contact, sections }
 }
 
 const nonStarter = /^[，。、；：！？）》」』】％…,.!?;:)\]}]/u
@@ -190,6 +191,7 @@ export const renderEstimatePng = async (model: PngModel, base: string, signal?: 
     const panelTop = y
     const insertAt = paint.length
     y += 41
+    if (model.previewLabel) text(model.previewLabel, 29, '#ffffff', 650, padding + 42, width - 84)
     text(model.title, 34, '#e5e5e5', 550, padding + 42, width - 84)
     text(model.amount ?? '價格待確認', model.amount ? 52 : 64, '#ffffff', 730, padding + 42, width - 84)
     text(model.amount ? '含稅初步區間 ｜ 非正式報價' : '規格、相容性及計價尚待確認', 29, '#dddddd', 450, padding + 42, width - 84)

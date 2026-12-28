@@ -4,6 +4,8 @@ import { draftConfig, isProductionReady, type EstimateConfig } from '@laundrylau
 import {
   blankNumber, checkEditor, compareEditor, parseWorkspace, stringify, toEditingDraft, updateEditorField,
 } from '../apps/offline-manager/src/config-editor.ts';
+import { makeTrialScope, trialScopeMatches } from '../apps/offline-manager/src/trial.ts';
+import { syntheticConfig, syntheticInput } from './fixtures/synthetic.ts';
 
 describe('視覺設定欄位與發布隔離', () => {
   test('待確認空值不默默變成零，編輯欄位及差異報告保留型別/巢狀路徑', () => {
@@ -55,4 +57,20 @@ describe('視覺設定欄位與發布隔離', () => {
       JSON.stringify(updateEditorField(draftConfig, ['equipment', 0, 'washKg'], -1)),
     ]) assert.equal(parseWorkspace(bad)?.ok, false);
   });
+});
+
+// 同版本不是同資料。每份結果只屬於當時的 workspace 與有效條件。
+test('試算 scope 的記憶體身份、工作區、輸入與實際有效條件均必須相符', () => {
+  const config = syntheticConfig();
+  const input = syntheticInput();
+  const initial = makeTrialScope(config, 1, 2, input);
+  assert.equal(trialScopeMatches(initial, makeTrialScope(config, 1, 2, structuredClone(input))), true);
+  const imported = structuredClone(config);
+  imported.equipment[0].price = { amount: 1_500_000, taxIncluded: false };
+  assert.equal(imported.configVersion, config.configVersion);
+  assert.equal(trialScopeMatches(initial, makeTrialScope(imported, 1, 2, input)), false);
+  assert.equal(trialScopeMatches(initial, makeTrialScope(config, 2, 2, input)), false);
+  assert.equal(trialScopeMatches(initial, makeTrialScope(config, 1, 3, input)), false);
+  assert.equal(trialScopeMatches(initial, makeTrialScope(config, 1, 2, {...input, areaPing: 55})), false);
+  assert.equal(trialScopeMatches(initial, makeTrialScope(config, 1, 2, {...input, equipment: [{id:'EQ-006', quantity:1}]})), false);
 });

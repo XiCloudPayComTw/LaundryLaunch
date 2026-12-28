@@ -28,7 +28,10 @@
     "verify:bundles": "node scripts/verify-bundles.mjs",
     "check": "npm run typecheck && npm run lint && npm test && npm run build && npm run verify:bundles",
     "test:e2e": "playwright test --config tests/playwright.config.ts",
-    "pack:preview": "node scripts/package-preview.mjs"
+    "pack:preview": "node scripts/package-preview.mjs",
+    "check:preview": "node --import tsx scripts/check-preview.ts",
+    "verify:preview": "node --import tsx scripts/verify-preview.ts",
+    "build:preview": "npm run check:preview && npm run build:public && npm run verify:preview"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

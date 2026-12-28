@@ -8,3 +8,6 @@
 ## 第二批：視覺化工作台與安全遷移
 離線應用獨立建置為單一 HTML，不使用 CDN、外部 API、資料庫。設備、費用、區域、裝潢、空間／附屬設施／水塔、品牌與聯絡、推薦權重／稅的欄位以表單管理；設定匯入、備份、差異檢查、驗證及輸出走共用 schema。原型測試明確標記與正式資料分離，不因基本欄位填齊就自動核准價格、素材或發布。不得匯入真實內部進貨成本、利潤、客戶資料或秘鑰。退役型號和 ID 不作別名；不相容舊檔須明示並經重新選擇/建置。公版網站沒有設定管理入口，不保存管理工具資料。
 PR 的可下載非正式 preview artifact 僅含獨立的 public build、離線管理 HTML、啟動說明；非 Pages 部署。正式 release 持續要求完整核准的設定與有效資產；測試 fixture 不進公版 bundle。
+
+## 第二批 R1：非正式線上驗收與正式發布分離
+新增只接受無正式設定及 A 八款公版草稿的 `npm run build:preview`，線上 artifact 只包含經驗證的公版 dist，頁面及 PNG 清楚非正式／價格待確認。私有價格、synthetic test、離線 manager、設定入口不進線上 artifact。獨立人工 workflow 僅 reviewed main SHA、明確 opt-in，既有正式 release 規則不變；正式 config/path 曾進 main 歷史後不允許恢復 draft preview。完整部署操作和拒絕條件見 [PAGES_PREVIEW.md](PAGES_PREVIEW.md)。本輪未實際部署、未調整 Pages 設定。
