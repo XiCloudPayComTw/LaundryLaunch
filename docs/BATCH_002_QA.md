@@ -27,6 +27,12 @@ Node v24.24.0、npm 11.21.3、Vite 8.4.6、Playwright test 1.66.1。從新隔離
 
 `tests/playwright.config.ts` 零重試、預覽伺服器只綁 127.0.0.1；CI 指令為 `npm exec --no -- playwright install --with-deps --only-shell chromium` 與 `npm run test:e2e`。測項包含桌面 1280px 及 320/375/390/430px 真實 DOM、無橫向溢出、可觸控制、下拉、自動前進、返回、重整、模式切換、快速防跳題、開場/reduced motion、退役機重選。PNG 下載讀實際二進位 IHDR 及 canvas 文字，確認 1080×1920 下限、長清單加高、draft 不繪出金額。空間已知無解用隔離／僅 loopback 的合成設定啟動實際 Wizard，不改正式 release 設定，不混入 preview artifact。離線工作台在 Chromium `file://` 測試編輯、差異、備份、有效／舊版／無效匯入、JSON 下載、內部試算與禁用 LocalStorage 的備份降級。
 
+### 第一次遠端真實 Chromium 執行（已知測試定位器缺陷）
+
+- [Run 52256800080](https://github.com/XiCloudPayComTw/LaundryLaunch/actions/runs/52256800080)／[Job 161600783530](https://github.com/XiCloudPayComTw/LaundryLaunch/actions/runs/52256800080/job/161600783530) 的官方 Chromium 安裝成功，實際瀏覽器共執行 11 項，5 通過、6 失敗。通過：兩項離線 file://（欄位、有效／無效匯入、備份及下載，以及 LocalStorage 拒絕降級）、舊型號草稿恢復／再選擇、開場／減少動態、隔離合成設定已知空間無解守門。
+- 六項完整手選（五個寬度）及快速切題／推薦模式均在相同坪數選單定位器失敗：`getByLabel('實際可使用坪數')` 非精確字串同時匹配名為「實際可使用坪數是多少？」的 region 及目的 select，Playwright strict mode 拒絕操作。這是測試定位問題，尚未走到該六項後續驗證；不視為手機全程或 PNG 下載已通過，也不跳過原有斷言。
+- 針對性修正：縣市、區域、坪數以所在問答步驟內的明確 `combobox` role 和 exact 可及名稱定位；依實際按鈕題目文字與 `aria-label` 檢視相鄰選項，對按鈕採 exact 或題目標題前綴、台數輸出採精確標籤。不更動產品原始碼、測試個數或取消驗證。靜態檢查通過後交總監在同一 PR 的新 commit 核對完整 E2E，結果未預先宣稱。
+
 實際 CI run／job／artifact 連結請核對同一 PR head 的 Checks 與審查回報。即使 Chromium 通過，仍不等同於實體手機 iOS Safari/Android Chrome、Web Share 系統面板、所有桌機字型、照片／正式聯繫與價格驗收。確實場地／安裝可能性需工程丈量與案例校正；Dot 不合併。技術總監可審查後合併程式碼，正式發布另須保留完整獨立門檻及授權。將一般 revert PR 作回滾手段，保留歷史，不降低發布門檻、不 force push。
 
 分工：架構與離線、核心、獨立 QA 使用原生 GPT-6.2 Sol Extra High；公版 UI 使用原生 GPT-6.2 Sol High。未啟動跨平台委派、圖片生成或付費 API。

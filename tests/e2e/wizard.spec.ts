@@ -11,12 +11,12 @@ const qa = (name: string): string => '[data-qa="' + name + '"]';
 const step = (page: Page, name: string) => page.locator('main[data-step="' + name + '"]');
 const ready = async (page: Page, name: string) => {
   await expect(step(page, name)).toBeVisible();
-  // The app's 320 ms anti-double-click guard is deliberately left intact.
+  // The app's anti-double-click guard and its transition are deliberately left intact.
   // A deterministic in-browser clock advances it between actual interactions.
   await page.clock.runFor(420);
 };
 const pick = async (page: Page, label: RegExp, next: string) => {
-  await page.getByRole('button', { name: label }).click();
+  await page.locator('main[data-step]').getByRole('button', { name: label }).click();
   await ready(page, next);
 };
 const start = async (page: Page) => {
@@ -27,9 +27,9 @@ const start = async (page: Page) => {
   await ready(page, 'county');
 };
 const chooseLocation = async (page: Page) => {
-  await page.getByLabel('縣市', { exact: true }).selectOption('臺中市');
+  await step(page, 'county').getByRole('combobox', { name: '縣市', exact: true }).selectOption('臺中市');
   await ready(page, 'district');
-  await page.getByLabel('鄉鎮市區', { exact: true }).selectOption('西屯區');
+  await step(page, 'district').getByRole('combobox', { name: '鄉鎮市區', exact: true }).selectOption('西屯區');
   await ready(page, 'area');
 };
 const noOverflow = async (page: Page) => {
@@ -58,7 +58,7 @@ for (const width of [320, 375, 390, 430, 1280]) {
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
     await noOverflow(page);
     await chooseLocation(page);
-    const area = page.getByLabel('實際可使用坪數');
+    const area = step(page, 'area').getByRole('combobox', { name: '實際可使用坪數', exact: true });
     await expect(area.locator('option[value="20"]')).toHaveText('20 坪');
     await expect(area.locator('option[value="100"]')).toHaveText('100 坪');
     if (width === 320) {
@@ -70,32 +70,32 @@ for (const width of [320, 375, 390, 430, 1280]) {
     await page.locator(qa('wizard-back')).click();
     await ready(page, 'area');
     await expect(area).toHaveValue('32');
-    await pick(page, /沿用 32 坪/, 'shape');
+    await pick(page, /^沿用 32 坪$/, 'shape');
     if (width === 1280) {
-      const shape = page.getByRole('button', { name: /略長方形/ });
+      const shape = page.getByRole('button', { name: /^略長方形/ });
       await shape.focus();
       await page.keyboard.press('Enter');
       await ready(page, 'gas');
     } else {
-      await pick(page, /略長方形/, 'gas');
+      await pick(page, /^略長方形/, 'gas');
     }
-    await pick(page, /桶裝瓦斯/, 'tower');
-    await pick(page, /室內維修區/, 'mode');
-    await pick(page, /自行選擇設備/, 'equipment');
-    await expect(page.getByRole('button', { name: '確認設備數量' })).toBeDisabled();
+    await pick(page, /^桶裝瓦斯/, 'tower');
+    await pick(page, /^室內維修區/, 'mode');
+    await pick(page, /^自行選擇設備/, 'equipment');
+    await expect(page.getByRole('button', { name: '確認設備數量', exact: true })).toBeDisabled();
     await expect(step(page, 'equipment')).not.toContainText(/HCG020|HST030/);
-    const plus = page.getByRole('button', { name: '增加 HCT020' });
+    const plus = page.getByRole('button', { name: '增加 HCT020', exact: true });
     if (width < 500) {
       const hit = await plus.boundingBox();
       expect(hit?.width ?? 0).toBeGreaterThanOrEqual(44);
       expect(hit?.height ?? 0).toBeGreaterThanOrEqual(44);
     }
     await plus.click();
-    await page.getByRole('button', { name: '增加 HSG030' }).click();
+    await page.getByRole('button', { name: '增加 HSG030', exact: true }).click();
     if (width === 1280) {
       // Cover the variable-height export and the last equipment row, with all eight candidate models.
       for (const model of ['HCT030', 'HCT040', 'HSG050', 'HTT30', 'WD6-11', 'WD6-18']) {
-        await page.getByRole('button', { name: '增加 ' + model }).click();
+        await page.getByRole('button', { name: '增加 ' + model, exact: true }).click();
       }
     }
     await expect(page.locator('[data-preflight="pending"]')).toBeVisible();
@@ -104,11 +104,11 @@ for (const width of [320, 375, 390, 430, 1280]) {
     await expect(step(page, 'resume')).toBeVisible();
     await page.locator(qa('resume-draft')).click();
     await ready(page, 'equipment');
-    await expect(page.getByLabel('HCT020 已選 1 台')).toBeVisible();
-    await expect(page.getByLabel('HSG030 已選 1 台')).toBeVisible();
-    await pick(page, /僅保留非正式需求/, 'decoration');
-    await pick(page, /潔白簡約/, 'confirm');
-    await pick(page, /檢視規劃結果/, 'result');
+    await expect(page.getByLabel('HCT020 已選 1 台', { exact: true })).toBeVisible();
+    await expect(page.getByLabel('HSG030 已選 1 台', { exact: true })).toBeVisible();
+    await pick(page, /^僅保留非正式需求$/, 'decoration');
+    await pick(page, /^A｜潔白簡約/, 'confirm');
+    await pick(page, /^檢視規劃結果$/, 'result');
     await expect(page.locator(qa('result-status'))).toHaveAttribute('data-status', 'pending');
     await expect(page.locator(qa('result-status'))).toContainText('價格待確認');
     await expect(step(page, 'result')).not.toContainText(/NT\$\s*[\d,]+/);
@@ -162,26 +162,26 @@ for (const width of [320, 375, 390, 430, 1280]) {
 test('動畫、快速切題及推薦模式不沿用手選；自然瓦斯接管題保留', async ({ page }) => {
   await start(page);
   await chooseLocation(page);
-  await page.getByLabel('實際可使用坪數').selectOption('20');
+  await step(page, 'area').getByRole('combobox', { name: '實際可使用坪數', exact: true }).selectOption('20');
   await ready(page, 'shape');
   // 同一事件循環重送兩次，仍只前進一題且不覆寫已選形狀。
-  await page.getByRole('button', { name: /接近方形/ }).evaluate((el) => {
+  await page.getByRole('button', { name: /^接近方形/ }).evaluate((el) => {
     (el as HTMLButtonElement).click();
     (el as HTMLButtonElement).click();
   });
   await ready(page, 'gas');
-  await pick(page, /天然氣/, 'connection');
-  await pick(page, /已接管/, 'tower');
+  await pick(page, /^天然氣/, 'connection');
+  await pick(page, /^已接管$/, 'tower');
   await pick(page, /^屋頂/, 'mode');
-  await pick(page, /自行選擇設備/, 'equipment');
-  await page.getByRole('button', { name: '增加 HCT040' }).click();
+  await pick(page, /^自行選擇設備/, 'equipment');
+  await page.getByRole('button', { name: '增加 HCT040', exact: true }).click();
   await page.locator(qa('wizard-back')).click();
   await ready(page, 'mode');
-  await pick(page, /智慧推薦一組/, 'equipment');
+  await pick(page, /^智慧推薦一組/, 'equipment');
   await expect(step(page, 'equipment')).toContainText(/資料待確認|尚未核實/);
-  await pick(page, /僅保留非正式需求/, 'decoration');
-  await pick(page, /摩登質感/, 'confirm');
-  await pick(page, /檢視規劃結果/, 'result');
+  await pick(page, /^僅保留非正式需求$/, 'decoration');
+  await pick(page, /^B｜摩登質感/, 'confirm');
+  await pick(page, /^檢視規劃結果$/, 'result');
   await expect(step(page, 'result')).not.toContainText('HCT040');
   await expect(page.locator(qa('result-status'))).toHaveAttribute('data-status', 'pending');
 });
@@ -201,8 +201,8 @@ test('舊型號草稿重新選擇，保留 HTT30 與地區／坪數；不可從�
   await page.locator(qa('resume-draft')).click();
   await ready(page, 'equipment');
   await expect(page.locator(qa('catalog-migration'))).toBeVisible();
-  await expect(page.getByLabel('HTT30 已選 1 台')).toBeVisible();
-  await expect(page.getByLabel('HCT020 已選 0 台')).toBeVisible();
+  await expect(page.getByLabel('HTT30 已選 1 台', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('HCT020 已選 0 台', { exact: true })).toBeVisible();
   await expect(page.locator(qa('result-status'))).toHaveCount(0);
   const persisted = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '{}'), STORAGE_KEY);
   expect(persisted.answers?.county).toBe(old.county);
@@ -214,8 +214,8 @@ test('舊型號草稿重新選擇，保留 HTT30 與地區／坪數；不可從�
   await page.locator(qa('resume-draft')).click();
   await ready(page, 'equipment');
   await expect(page.locator(qa('catalog-migration'))).toBeVisible();
-  await page.getByRole('button', { name: '增加 HCT020' }).click();
-  await pick(page, /僅保留非正式需求/, 'decoration');
+  await page.getByRole('button', { name: '增加 HCT020', exact: true }).click();
+  await pick(page, /^僅保留非正式需求$/, 'decoration');
   await expect(page.locator(qa('catalog-migration'))).toHaveCount(0);
 });
 
@@ -268,9 +268,9 @@ test('隔離合成設定的真實 DOM：已知空間過量從舊結果回到設�
     await page.locator(qa('resume-draft')).click();
     await ready(page, 'equipment');
     await expect(page.locator('[data-preflight="invalid"]')).toBeVisible();
-    await expect(page.getByRole('button', { name: '確認設備數量' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: '確認設備數量', exact: true })).toBeDisabled();
     await expect(page.locator(qa('result-status'))).toHaveCount(0);
-    await expect(page.getByRole('button', { name: '修改坪數' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: '修改坪數', exact: true })).toBeEnabled();
     await noOverflow(page);
   } finally {
     await server.close();
