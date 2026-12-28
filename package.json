@@ -1,0 +1,35 @@
+{
+  "name": "laundrylaunch",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24.24.0 <25", "npm": ">=11 <12" },
+  "packageManager": "npm@11.21.3",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev:public": "npm run dev --workspace @laundrylaunch/public-estimator",
+    "dev:offline": "npm run dev --workspace @laundrylaunch/offline-manager",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "build:public": "npm run build --workspace @laundrylaunch/public-estimator",
+    "build:offline": "npm run build --workspace @laundrylaunch/offline-manager",
+    "build": "npm run build:public && npm run build:offline",
+    "preview:public": "npm run preview --workspace @laundrylaunch/public-estimator",
+    "check:release": "node --import tsx scripts/check-release.ts",
+    "build:release": "npm run check:release && npm run build:release --workspace @laundrylaunch/public-estimator",
+    "verify:release": "node --import tsx scripts/verify-release.ts",
+    "verify:bundles": "node scripts/verify-bundles.mjs",
+    "check": "npm run typecheck && npm run lint && npm test && npm run build && npm run verify:bundles"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.13.2",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "eslint": "10.17.0",
+    "tsx": "4.23.16",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0"
+  }
+}

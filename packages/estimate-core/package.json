@@ -1,0 +1,13 @@
+{
+  "name": "@laundrylaunch/estimate-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./draft": "./src/draft.ts",
+    "./validation": "./src/validation.ts"
+  },
+  "types": "./src/index.ts",
+  "sideEffects": false
+}

@@ -1,0 +1,73 @@
+name: LaundryLaunch Pages (approved release only)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: laundrylaunch-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    timeout-minutes: 12
+    outputs:
+      released: ${{ steps.eligible.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check presence of reviewed production settings
+        id: eligible
+        run: |
+          if test -f config/public-release.json || test -L config/public-release.json; then
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+            echo 'RELEASE_HELD: 等待公司核准正式設定；不建置正式版、不產生部署產物。'
+          fi
+      - uses: actions/setup-node@v6
+        if: steps.eligible.outputs.ready == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        if: steps.eligible.outputs.ready == 'true'
+      - run: npm run check:release
+        if: steps.eligible.outputs.ready == 'true'
+      - run: npm run check
+        if: steps.eligible.outputs.ready == 'true'
+      - run: npm run build:release && npm run verify:release
+        if: steps.eligible.outputs.ready == 'true'
+      - uses: actions/configure-pages@v5
+        if: steps.eligible.outputs.ready == 'true'
+        with:
+          enablement: false
+      - uses: actions/upload-pages-artifact@v4
+        if: steps.eligible.outputs.ready == 'true'
+        with:
+          path: apps/public-estimator/dist-release
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && needs.build.result == 'success' && needs.build.outputs.released == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
