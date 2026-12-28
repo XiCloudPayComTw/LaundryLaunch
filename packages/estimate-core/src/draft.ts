@@ -18,7 +18,7 @@ const equipment = (id: string, model: string, brand: string, kind: EquipmentKind
 const region: Region[] = COUNTIES.map((county) => ({ county, manual: MANUAL_COUNTIES.has(county), multiplier: null }));
 
 export const draftConfig: EstimateConfig = {
-  schemaVersion: 1, configVersion: 'draft-2026-12-28.1', updatedAt: '2026-12-28',
+  schemaVersion: 1, configVersion: 'draft-2026-12-28.2', updatedAt: '2026-12-28',
   status: 'draft', release: { approved: false, calibrated: false },
   equipment: [
     equipment('EQ-001', 'HCG020', '優淨', 'washer'),

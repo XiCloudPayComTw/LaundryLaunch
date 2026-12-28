@@ -1,4 +1,4 @@
-import type { Footprint, EstimateConfig, EstimateInput, Shape, SpaceResult, Tank } from './types.ts';
+import type { ConfigurationInput, Footprint, EstimateConfig, EstimateInput, Shape, SpaceResult, Tank } from './types.ts';
 import type { Selected } from './pricing.ts';
 
 const SHAPE_RATIO: Record<Shape, number> = { '1:1': 1, '1:1.5': 1.5, '1:2': 2, '1:3': 3 };
@@ -122,9 +122,64 @@ const fitsRoom = (room: Room, bank: Room, boxes: Box[]): boolean => {
   return subdivisions.some((cuts) => fitsBoxes(boxes, cuts, true) || fitsBoxes(boxes, cuts, false));
 };
 
-export const validateSpace = (input: EstimateInput, config: EstimateConfig, selected: Selected, tank: Tank) => {
+/**
+ * Necessary bounds from already-known dimensions, regardless of missing geometry.
+ * This only disproves a configuration under the selected rectangular model.
+ * Unmeasured occupancy is omitted from the lower bound, never treated as a valid zero-size fixture.
+ */
+export const knownSpaceConflicts = (input: ConfigurationInput, config: EstimateConfig, selected: Selected, tank: Tank | null): string[] => {
+  const { shortMm, longMm } = siteEnvelope(input);
+  const rules = config.spaceRules;
+  const reasons: string[] = [];
+  const doorBay = Math.max(rules.serviceDoorMm, rules.singleAisleMm);
+  let minOccupiedMm2 = 0;
+  let knownWidthsMm = 0;
+  let knownCount = 0;
+  for (const { spec, quantity } of selected) {
+    const rear = Math.max(rules.serviceMm, spec.serviceClearanceMm ?? rules.serviceMm);
+    // Even when depth is missing, the known rear and aisle may alone exceed the short side.
+    const clearancesOnly = rear + rules.singleAisleMm;
+    const minimumShort = spec.dimensions ? clearancesOnly + spec.dimensions.depthMm : clearancesOnly;
+    if (shortMm < minimumShort) reasons.push(`${spec.model} 依現有規格推估短邊不足（至少約 ${(minimumShort / 1000).toFixed(2)} 公尺）`);
+    if (!spec.dimensions) continue;
+    const { widthMm, depthMm } = spec.dimensions;
+    if (widthMm + doorBay > longMm) reasons.push(`${spec.model} 寬度加維修通道超過推估可用長邊`);
+    knownCount += quantity;
+    knownWidthsMm += widthMm * quantity;
+    minOccupiedMm2 += widthMm * depthMm * quantity;
+  }
+  if (knownCount && knownWidthsMm + Math.max(0, knownCount - 2) * rules.equipmentGapMm > 2 * Math.max(0, longMm - doorBay)) {
+    reasons.push('僅已知的設備寬度與最小相鄰間隙，即已超過兩排可用長度');
+  }
+  const reserve = (box: Footprint, quantityLowerBound: number, name: string): void => {
+    if (Math.min(box.widthMm, box.depthMm) > shortMm || Math.max(box.widthMm, box.depthMm) > longMm) {
+      reasons.push(`${name} 已知最小預留尺寸超過推估店面邊長`);
+    }
+    minOccupiedMm2 += area(box) * quantityLowerBound;
+  };
+  for (const f of config.fixtures) {
+    if (f.kind === 'mobilePayment') continue;
+    // Each necessary physical fixture has at least one unit; exact counts can still be pending.
+    const quantityLowerBound = f.quantity ?? 1;
+    if (f.kind === 'table') {
+      reserve({
+        widthMm: (f.footprint?.widthMm ?? 1400) + 2 * (rules.islandEndClearanceMm ?? 750),
+        depthMm: (f.footprint?.depthMm ?? 900) + 2 * rules.islandAisleMm,
+      }, quantityLowerBound, '中島摺衣桌及四側必要通行');
+    } else if (f.footprint) reserve(f.footprint, quantityLowerBound, `必要設施 ${f.kind}`);
+  }
+  if (input.waterTowerLocation === 'indoor' && tank?.footprint) reserve(tank.footprint, 1, '室內水塔及預留清距');
+  if (minOccupiedMm2 > shortMm * longMm) {
+    reasons.push('已知設備與必要設施的最小占位總和已超過推估可配置面積，尚未計未確認占位');
+  }
+  return reasons;
+};
+
+export const validateSpace = (input: ConfigurationInput, config: EstimateConfig, selected: Selected, tank: Tank) => {
   const space = siteEnvelope(input);
   const rules = config.spaceRules;
+  const conflicts = knownSpaceConflicts(input, config, selected, tank);
+  if (conflicts.length) return { state: 'invalid' as const, reasons: conflicts, space };
   const arrangements = rowsFor(selected, rules);
   const boxes = fixtureBoxes(config);
   if (!arrangements.length) return { state: 'pending' as const, reasons: ['設備尺寸或維修清距待確認'], space };

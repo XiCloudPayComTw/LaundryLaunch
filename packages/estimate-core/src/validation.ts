@@ -49,7 +49,7 @@ const validator = () => {
   const fail = (path: string, reason: string): void => {
     if (errors.length < MAX_CONFIG_ERRORS) errors.push(`${path}：${reason}`);
   };
-  const shape = (value: unknown, path: string, keys: readonly string[]): Record<string, unknown> | null => {
+  const shape = (value: unknown, path: string, keys: readonly string[], required: readonly string[] = keys): Record<string, unknown> | null => {
     if (value === null || typeof value !== 'object' || Array.isArray(value) ||
         ![Object.prototype, null].includes(Object.getPrototypeOf(value))) {
       fail(path, '必須為 JSON 物件');
@@ -69,7 +69,7 @@ const validator = () => {
       }
       clean[key] = d.value;
     }
-    for (const key of keys) {
+    for (const key of required) {
       if (!Object.hasOwn(clean, key)) fail(path + '.' + key, '缺少欄位');
     }
     return clean;
@@ -125,10 +125,10 @@ const workRate = (v: Validator, value: unknown, path: string) => {
   return data;
 };
 
-const equipmentStructure = (v: Validator, item: unknown, p: string): string | null => {
+const equipmentStructure = (v: Validator, item: unknown, p: string, geometryOnly: boolean): string | null => {
   const fields = ['id', 'model', 'brand', 'kind', 'enabled', 'verification', 'source', 'dimensions', 'washKg', 'dryKg',
     'serviceClearanceMm', 'power', 'water', 'drainage', 'exhaust', 'gas', 'gasTypes', 'price', 'photo', 'photoVerified'];
-  const d = v.shape(item, p, fields);
+  const d = v.shape(item, p, fields, geometryOnly ? fields.filter((k) => !['washKg', 'dryKg', 'price', 'photo', 'photoVerified'].includes(k)) : fields);
   if (!d) return null;
   const validId = typeof d.id === 'string' && /^[A-Z0-9][A-Z0-9_-]{0,63}$/u.test(d.id);
   v.check(validId, p + '.id', '須為穩定設備 ID（大寫英數、-、_）');
@@ -139,7 +139,7 @@ const equipmentStructure = (v: Validator, item: unknown, p: string): string | nu
   v.check(inList(d.verification, ['pending', 'verified']), p + '.verification', '須標記核對狀態');
   v.check(d.source === null || isHttps(d.source), p + '.source', '須為 HTTPS 規格來源或 null');
   footprint(v, d.dimensions, p + '.dimensions', true);
-  for (const k of ['washKg', 'dryKg']) {
+  if (!geometryOnly) for (const k of ['washKg', 'dryKg']) {
     v.check(d[k] === null || numeric(d[k], 0.1, 1000), p + '.' + k, '須為正公斤數或 null');
   }
   v.check(d.serviceClearanceMm === null || numeric(d.serviceClearanceMm, 0, 5000, true), p + '.serviceClearanceMm', '須為非負整數毫米或 null');
@@ -151,7 +151,7 @@ const equipmentStructure = (v: Validator, item: unknown, p: string): string | nu
     const washing = hasWash(kind);
     v.check((d.water === null || d.water === washing) && (d.drainage === null || d.drainage === washing),
       p + '.water/drainage', '給排水須與洗衣功能一致');
-    v.check((washing || d.washKg === null) && (hasDry(kind) || d.dryKg === null), p + '.washKg/dryKg', '不可指定不適用的容量');
+    if (!geometryOnly) v.check((washing || d.washKg === null) && (hasDry(kind) || d.dryKg === null), p + '.washKg/dryKg', '不可指定不適用的容量');
   }
   if (d.gasTypes !== null) {
     const gases = v.array(d.gasTypes, p + '.gasTypes', 0, 2);
@@ -160,43 +160,50 @@ const equipmentStructure = (v: Validator, item: unknown, p: string): string | nu
       v.check(d.gas === null || (d.gas ? gases.length > 0 : gases.length === 0), p + '.gasTypes', '氣種與瓦斯適用狀態矛盾');
     }
   }
-  money(v, d.price, p + '.price');
-  v.check(d.photo === null || appAsset(d.photo), p + '.photo', '須為本機 assets/ 圖檔路徑或 null');
-  v.check(bool(d.photoVerified) && (d.photoVerified !== true || d.photo !== null), p + '.photoVerified', '照片核准須有對應圖檔');
+  if (!geometryOnly) {
+    money(v, d.price, p + '.price');
+    v.check(d.photo === null || appAsset(d.photo), p + '.photo', '須為本機 assets/ 圖檔路徑或 null');
+    v.check(bool(d.photoVerified) && (d.photoVerified !== true || d.photo !== null), p + '.photoVerified', '照片核准須有對應圖檔');
+  }
   return validId ? d.id as string : null;
 };
 
-const structure = (value: unknown): ValidationResult => {
+const structure = (value: unknown, geometryOnly = false): ValidationResult => {
   const v = validator();
-  const data = v.shape(value, '設定', ['schemaVersion', 'configVersion', 'updatedAt', 'status', 'release', 'equipment',
-    'pricing', 'spaceRules', 'recommendation', 'decoration', 'region', 'fixtures', 'tanks', 'brand', 'contact']);
+  const fields = ['schemaVersion', 'configVersion', 'updatedAt', 'status', 'release', 'equipment',
+    'pricing', 'spaceRules', 'recommendation', 'decoration', 'region', 'fixtures', 'tanks', 'brand', 'contact'];
+  const data = v.shape(value, '設定', fields, geometryOnly ? ['schemaVersion', 'status', 'equipment', 'spaceRules', 'fixtures', 'tanks'] : fields);
   if (!data) return output(v.errors);
   v.check(data.schemaVersion === 1, 'schemaVersion', '不支援的版本');
-  v.check(textValue(data.configVersion, 64), 'configVersion', '須指定設定版本');
-  v.check(safeDate(data.updatedAt), 'updatedAt', '須為有效 ISO 日期');
   v.check(inList(data.status, ['draft', 'test', 'production']), 'status', '須為 draft、test 或 production');
-  const release = v.shape(data.release, 'release', ['approved', 'calibrated']);
-  if (release) {
-    v.check(bool(release.approved), 'release.approved', '須註明公司核准');
-    v.check(bool(release.calibrated), 'release.calibrated', '須註明實際案例校正');
+  if (!geometryOnly) {
+    v.check(textValue(data.configVersion, 64), 'configVersion', '須指定設定版本');
+    v.check(safeDate(data.updatedAt), 'updatedAt', '須為有效 ISO 日期');
+    const release = v.shape(data.release, 'release', ['approved', 'calibrated']);
+    if (release) {
+      v.check(bool(release.approved), 'release.approved', '須註明公司核准');
+      v.check(bool(release.calibrated), 'release.calibrated', '須註明實際案例校正');
+    }
   }
   const items = v.array(data.equipment, 'equipment', 1, 32);
   const uniqueIds = new Set<string>();
   items?.forEach((entry, i) => {
-    const id = equipmentStructure(v, entry, `equipment[${i}]`);
+    const id = equipmentStructure(v, entry, `equipment[${i}]`, geometryOnly);
     if (id !== null) {
       if (uniqueIds.has(id)) v.fail(`equipment[${i}].id`, '設備 ID 重複');
       uniqueIds.add(id);
     }
   });
-  const pricing = v.shape(data.pricing, 'pricing', ['transport', 'utilities', 'signage', 'taxRate']);
-  if (pricing) {
-    const transport = workRate(v, pricing.transport, 'pricing.transport');
-    v.check(!transport || transport.perPing === 0, 'pricing.transport.perPing', '運輸不按坪數計費');
-    money(v, pricing.signage, 'pricing.signage');
-    const utility = v.shape(pricing.utilities, 'pricing.utilities', UTILITY_KEYS);
-    if (utility) for (const k of UTILITY_KEYS) workRate(v, utility[k], 'pricing.utilities.' + k);
-    v.check(pricing.taxRate === null || numeric(pricing.taxRate, 0, 0.3), 'pricing.taxRate', '稅率須在 0 至 0.3 間或 null');
+  if (!geometryOnly) {
+    const pricing = v.shape(data.pricing, 'pricing', ['transport', 'utilities', 'signage', 'taxRate']);
+    if (pricing) {
+      const transport = workRate(v, pricing.transport, 'pricing.transport');
+      v.check(!transport || transport.perPing === 0, 'pricing.transport.perPing', '運輸不按坪數計費');
+      money(v, pricing.signage, 'pricing.signage');
+      const utility = v.shape(pricing.utilities, 'pricing.utilities', UTILITY_KEYS);
+      if (utility) for (const k of UTILITY_KEYS) workRate(v, utility[k], 'pricing.utilities.' + k);
+      v.check(pricing.taxRate === null || numeric(pricing.taxRate, 0, 0.3), 'pricing.taxRate', '稅率須在 0 至 0.3 間或 null');
+    }
   }
   const dimMin: Record<string, number> = {
     serviceMm: 750, serviceDoorMm: 750, singleAisleMm: 1100, doubleAisleMm: 1400,
@@ -207,46 +214,48 @@ const structure = (value: unknown): ValidationResult => {
     v.check((k === 'islandEndClearanceMm' && space[k] === null) || numeric(space[k], min, 5000, true),
       'spaceRules.' + k, `須為至少 ${min} 毫米`);
   }
-  const scores = v.shape(data.recommendation, 'recommendation', WEIGHT_KEYS);
-  if (scores) {
-    let sum = 0;
-    for (const k of WEIGHT_KEYS) {
-      const n = scores[k];
-      if (numeric(n, 0, 100)) sum += n;
-      else v.fail('recommendation.' + k, '權重須在 0 至 100 間');
+  if (!geometryOnly) {
+    const scores = v.shape(data.recommendation, 'recommendation', WEIGHT_KEYS);
+    if (scores) {
+      let sum = 0;
+      for (const k of WEIGHT_KEYS) {
+        const n = scores[k];
+        if (numeric(n, 0, 100)) sum += n;
+        else v.fail('recommendation.' + k, '權重須在 0 至 100 間');
+      }
+      v.check(Math.abs(sum - 100) < 1e-7, 'recommendation', '權重總和須為 100');
     }
-    v.check(Math.abs(sum - 100) < 1e-7, 'recommendation', '權重總和須為 100');
+    const decorations = v.shape(data.decoration, 'decoration', DECORATIONS);
+    if (decorations) for (const k of DECORATIONS) {
+      const rate = workRate(v, decorations[k], 'decoration.' + k);
+      // Decoration uses floor area, not equipment count.
+      v.check(!rate || rate.perUnit === 0, 'decoration.' + k + '.perUnit', '裝潢不按設備台數計費');
+    }
+  
+    const region = v.array(data.region, 'region', 1, COUNTIES.length);
+    const uniqueCounties = new Set<string>();
+    region?.forEach((entry, i) => {
+      const path = `region[${i}]`;
+      const d = v.shape(entry, path, ['county', 'manual', 'multiplier']);
+      if (!d) return;
+      const name = typeof d.county === 'string' ? normalizeCounty(d.county) : '';
+      v.check(inList(name, COUNTIES) && name === d.county, path + '.county', '須為標準縣市全名');
+      if (uniqueCounties.has(name)) v.fail(path + '.county', '縣市重複');
+      uniqueCounties.add(name);
+      v.check(bool(d.manual) && (!MANUAL_COUNTIES.has(name) || d.manual), path + '.manual', '離島必須人工評估');
+      v.check((d.multiplier === null || numeric(d.multiplier, 0.1, 5)) && (d.manual !== true || d.multiplier === null), path + '.multiplier', '係數須為正數或 null，人工評估須為 null');
+    });
   }
-  const decorations = v.shape(data.decoration, 'decoration', DECORATIONS);
-  if (decorations) for (const k of DECORATIONS) {
-    const rate = workRate(v, decorations[k], 'decoration.' + k);
-    // Decoration uses floor area, not equipment count.
-    v.check(!rate || rate.perUnit === 0, 'decoration.' + k + '.perUnit', '裝潢不按設備台數計費');
-  }
-
-  const region = v.array(data.region, 'region', 1, COUNTIES.length);
-  const uniqueCounties = new Set<string>();
-  region?.forEach((entry, i) => {
-    const path = `region[${i}]`;
-    const d = v.shape(entry, path, ['county', 'manual', 'multiplier']);
-    if (!d) return;
-    const name = typeof d.county === 'string' ? normalizeCounty(d.county) : '';
-    v.check(inList(name, COUNTIES) && name === d.county, path + '.county', '須為標準縣市全名');
-    if (uniqueCounties.has(name)) v.fail(path + '.county', '縣市重複');
-    uniqueCounties.add(name);
-    v.check(bool(d.manual) && (!MANUAL_COUNTIES.has(name) || d.manual), path + '.manual', '離島必須人工評估');
-    v.check((d.multiplier === null || numeric(d.multiplier, 0.1, 5)) && (d.manual !== true || d.multiplier === null), path + '.multiplier', '係數須為正數或 null，人工評估須為 null');
-  });
   const fixtures = v.array(data.fixtures, 'fixtures', FIXTURE_KEYS.length, FIXTURE_KEYS.length);
   const uniqueFixtures = new Set<FixtureKind>();
   fixtures?.forEach((entry, i) => {
     const path = `fixtures[${i}]`;
-    const d = v.shape(entry, path, ['kind', 'footprint', 'price', 'quantity']);
+    const d = v.shape(entry, path, ['kind', 'footprint', 'price', 'quantity'], geometryOnly ? ['kind', 'footprint', 'quantity'] : undefined);
     if (!d) return;
     if (inList(d.kind, FIXTURE_KEYS) && !uniqueFixtures.has(d.kind)) uniqueFixtures.add(d.kind);
     else v.fail(path + '.kind', '必要設施類型不支援或重複');
     const a = footprint(v, d.footprint, path + '.footprint');
-    money(v, d.price, path + '.price');
+    if (!geometryOnly) money(v, d.price, path + '.price');
     v.check(d.quantity === null || numeric(d.quantity, 1, 64, true), path + '.quantity', '須為正整數或 null');
     if (d.kind === 'mobilePayment') v.check(d.footprint === null, path + '.footprint', '純行動支付不另列物理占位');
     if (d.kind === 'table' && a) {
@@ -258,29 +267,35 @@ const structure = (value: unknown): ValidationResult => {
   const uniqueTanks = new Set<typeof TANK_KEYS[number]>();
   tanks?.forEach((entry, i) => {
     const path = `tanks[${i}]`;
-    const d = v.shape(entry, path, ['tier', 'footprint', 'price']);
+    const d = v.shape(entry, path, ['tier', 'footprint', 'price'], geometryOnly ? ['tier', 'footprint'] : undefined);
     if (!d) return;
     if (inList(d.tier, TANK_KEYS) && !uniqueTanks.has(d.tier)) uniqueTanks.add(d.tier);
     else v.fail(path + '.tier', '水塔級距不支援或重複');
     footprint(v, d.footprint, path + '.footprint');
-    money(v, d.price, path + '.price');
+    if (!geometryOnly) money(v, d.price, path + '.price');
   });
-  const brand = v.shape(data.brand, 'brand', ['name', 'logo', 'approved']);
-  if (brand) {
-    v.check(brand.name === null || textValue(brand.name, 100), 'brand.name', '須為品牌文字或 null');
-    v.check(brand.logo === null || appAsset(brand.logo), 'brand.logo', '須為本機 assets/ 圖檔路徑或 null');
-    v.check(bool(brand.approved), 'brand.approved', '須註明核准狀態');
-  }
-  const contact = v.shape(data.contact, 'contact', ['lineUrl', 'telephone', 'approved']);
-  if (contact) {
-    v.check(contact.lineUrl === null || isHttps(contact.lineUrl, ['line.me', 'lin.ee']), 'contact.lineUrl', '須為官方 LINE HTTPS 網址或 null');
-    v.check(contact.telephone === null || (typeof contact.telephone === 'string' && /^\+?[0-9() -]{6,24}$/u.test(contact.telephone) &&
-      contact.telephone.replace(/[^0-9]/gu, '').length >= 6),
-      'contact.telephone', '須為有效電話文字或 null');
-    v.check(bool(contact.approved), 'contact.approved', '須註明核准狀態');
+  if (!geometryOnly) {
+    const brand = v.shape(data.brand, 'brand', ['name', 'logo', 'approved']);
+    if (brand) {
+      v.check(brand.name === null || textValue(brand.name, 100), 'brand.name', '須為品牌文字或 null');
+      v.check(brand.logo === null || appAsset(brand.logo), 'brand.logo', '須為本機 assets/ 圖檔路徑或 null');
+      v.check(bool(brand.approved), 'brand.approved', '須註明核准狀態');
+    }
+    const contact = v.shape(data.contact, 'contact', ['lineUrl', 'telephone', 'approved']);
+    if (contact) {
+      v.check(contact.lineUrl === null || isHttps(contact.lineUrl, ['line.me', 'lin.ee']), 'contact.lineUrl', '須為官方 LINE HTTPS 網址或 null');
+      v.check(contact.telephone === null || (typeof contact.telephone === 'string' && /^\+?[0-9() -]{6,24}$/u.test(contact.telephone) &&
+        contact.telephone.replace(/[^0-9]/gu, '').length >= 6),
+        'contact.telephone', '須為有效電話文字或 null');
+      v.check(bool(contact.approved), 'contact.approved', '須註明核准狀態');
+    }
   }
   return output(v.errors);
 };
+
+/** Validates only the JSON fields which the geometry/energy model uses.
+ * Does not validate monetary values, region, decoration, or release eligibility. */
+export const validateConfigurationGeometry = (value: unknown): ValidationResult => structure(value, true);
 
 export const equipmentGaps = (item: EstimateConfig['equipment'][number], verified: boolean): string[] => {
   const errors: string[] = [];

@@ -64,11 +64,14 @@ export const equipmentCapacity = (item: Equipment | undefined): string | null =>
   return parts.length ? parts.join('／') : null
 }
 
-export const EquipmentControls = ({ equipment, selection, update, next }: {
+export const EquipmentControls = ({ equipment, selection, update, next, blocked, pending, notice }: {
   equipment: Equipment[]
   selection: EquipmentSelection
   update: (id: string, delta: 1 | -1) => void
   next: () => void
+  blocked: boolean
+  pending: boolean
+  notice: ReactNode
 }) => {
   const total = equipmentTotal(selection)
   return (
@@ -108,10 +111,11 @@ export const EquipmentControls = ({ equipment, selection, update, next }: {
           </section>
         )
       })}
+      {notice}
       <div className="equipment-next">
         <p aria-live="polite">已選 <strong>{total}</strong> 台實體機組</p>
-        <button type="button" className="button button-primary" disabled={!total} onClick={next}>
-          確認設備數量 <Icon name="arrow" />
+        <button type="button" className="button button-primary" disabled={!total || blocked} onClick={next}>
+          {pending ? '僅保留非正式需求' : '確認設備數量'} <Icon name="arrow" />
         </button>
       </div>
     </div>

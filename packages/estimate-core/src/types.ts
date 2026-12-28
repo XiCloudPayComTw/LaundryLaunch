@@ -154,6 +154,23 @@ export interface SpaceResult {
   occupiedM2: number | null;
 }
 
+export type ConfigurationInput = Pick<EstimateInput, 'areaPing' | 'shape' | 'gas' | 'naturalGasConnection' | 'waterTowerLocation' | 'equipment'>;
+export interface ConfigurationResult {
+  /** Ready means only that the simplified initial model passed; site feasibility is unverified. */
+  status: 'pending' | 'invalid' | 'ready';
+  reasons: string[];
+  suggestions: string[];
+  counts: Counts | null;
+  space: SpaceResult | null;
+}
+
+export interface RecommendationPreflightResult {
+  status: ConfigurationResult['status'];
+  reasons: string[];
+  suggestions: string[];
+  candidatesChecked: number;
+}
+
 export interface Range { min: number; max: number }
 export interface EstimateResult {
   status: WorkflowStatus;

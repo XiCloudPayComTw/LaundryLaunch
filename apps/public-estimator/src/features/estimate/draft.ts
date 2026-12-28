@@ -27,8 +27,10 @@ export interface SavedDraft {
   answers: Answers
 }
 
+export const areaChoices = Array.from({ length: 81 }, (_, index) => index + 20)
+
 export const isArea = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isFinite(value) && value >= 20 && value <= 100
+  typeof value === 'number' && Number.isInteger(value) && value >= 20 && value <= 100
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)

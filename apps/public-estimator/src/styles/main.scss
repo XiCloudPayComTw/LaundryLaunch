@@ -238,6 +238,11 @@ a, button, input, select { -webkit-tap-highlight-color: transparent; }
 .soft-panel { border: 1px solid var(--stroke); padding: 1.05rem; border-radius: .65rem; width: 100%; }
 .soft-panel h3 { margin-bottom: .4rem; }
 .soft-panel p { color: var(--secondary); margin-bottom: .8rem; font-size: .91rem; }
+.preflight-note { margin-block: .75rem; background: var(--quiet); }
+.preflight-note[data-preflight="invalid"] { border-color: #c78383; background: #fff7f7; }
+.preflight-note[data-preflight="invalid"] h3 { color: var(--alert); }
+.preflight-note ul { margin: .35rem 0 .65rem; padding-inline-start: 1.3rem; color: var(--secondary); font-size: .875rem; overflow-wrap: anywhere; }
+.preflight-note .contact-pending { margin-block: .7rem 0; }
 
 .equipment-controls { width: 100%; }
 .equipment-group { margin-bottom: 1.15rem; }

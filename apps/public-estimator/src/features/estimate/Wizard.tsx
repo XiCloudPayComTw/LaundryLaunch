@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, FormEvent, ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { evaluateEstimate, recommendEquipment } from '@laundrylaunch/estimate-core'
+import { evaluateEstimate } from '@laundrylaunch/estimate-core'
 import type { EquipmentSelection, EstimateInput, EstimateResult, Shape } from '@laundrylaunch/estimate-core'
 import { publicConfig } from '../../../release'
 import { Contact, liveConfiguration } from '../../components/ApprovedAssets'
@@ -9,12 +9,14 @@ import { Icon } from '../../components/Icons'
 import { areaSource, counties, districtsByCounty, isCounty, isDistrict, islands } from './areas'
 import { connectionNames, copy, decorationInfo, gasNames, shapeInfo, stageFor, stages, waterInfo } from './content'
 import {
-  connections, decorations, equipmentTotal, gases, isArea, MAX_EQUIPMENT_UNITS, parseSavedDraft,
-  reachableStep, serializeDraft, shapes, stepComplete, stepsFor, STORAGE_KEY, toEstimateInput, towerLocations,
+  areaChoices, connections, decorations, equipmentTotal, gases, isArea, MAX_EQUIPMENT_UNITS, parseSavedDraft,
+  serializeDraft, shapes, stepComplete, stepsFor, STORAGE_KEY, toEstimateInput, towerLocations,
 } from './draft'
 import type { Answers, SavedDraft, Step } from './draft'
 import { Choice, EquipmentControls, SelectQuestion } from './QuestionControls'
 import { EstimateResultPanel, SelectionSummary } from './Summary'
+import { equipmentPreflight, guardedStep, preflightSignature } from './preflight'
+import type { WizardPreflight } from './preflight'
 
 const models = publicConfig.equipment
 const enabledIds = new Set(models.filter((item) => item.enabled).map((item) => item.id))
@@ -34,20 +36,16 @@ const readLocal = (): { loaded: SavedDraft | null; inaccessible: boolean; invali
   }
 }
 
-const resultFor = (input: EstimateInput): { result: EstimateResult; selection: EquipmentSelection } => {
-  if (input.mode === 'manual') return { result: evaluateEstimate(input, publicConfig), selection: input.equipment }
-  if (liveConfiguration) {
-    const recommendation = recommendEquipment(input, publicConfig)
-    if (recommendation.status === 'ready' && recommendation.equipment?.length) {
-      const result = evaluateEstimate({ ...input, equipment: recommendation.equipment }, publicConfig)
-      return { result, selection: result.status === 'ready' ? recommendation.equipment : [] }
-    }
+const resultFor = (input: EstimateInput, check: WizardPreflight): { result: EstimateResult; selection: EquipmentSelection } => {
+  const selection = input.mode === 'manual' ? input.equipment : check.candidate ?? []
+  if (check.status !== 'ready') {
     return {
-      result: { status: recommendation.status, reasons: recommendation.reasons, warnings: [], range: null, counts: null, space: null },
-      selection: [],
+      result: { status: check.status, reasons: check.reasons, warnings: check.suggestions,
+        range: null, counts: check.counts, space: check.space },
+      selection: input.mode === 'manual' ? input.equipment : [],
     }
   }
-  return { result: evaluateEstimate(input, publicConfig), selection: [] }
+  return { result: evaluateEstimate({ ...input, equipment: selection }, publicConfig), selection }
 }
 
 const Progress = ({ step }: { step: Step }) => {
@@ -79,9 +77,14 @@ export const Wizard = () => {
   const [resume, setResume] = useState(initial.loaded)
   const [storageFailed, setStorageFailed] = useState(initial.inaccessible)
   const [flow, setFlow] = useState(freshFlow)
-  const { step, answers, direction } = flow
-  const [areaText, setAreaText] = useState('')
-  const [areaError, setAreaError] = useState('')
+  const { answers, direction } = flow
+  const [outsideArea, setOutsideArea] = useState(false)
+  const [pendingAccepted, setPendingAccepted] = useState<string | null>(null)
+  const signature = preflightSignature(answers, publicConfig)
+  const step = useMemo(() => guardedStep(flow.step, answers, publicConfig, pendingAccepted === signature),
+    [flow.step, answers, pendingAccepted, signature])
+  const preflight = useMemo(() => equipmentPreflight(answers, publicConfig), [answers])
+
   const [updatedConfig, setUpdatedConfig] = useState(false)
   const [reviewEditing, setReviewEditing] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -91,8 +94,8 @@ export const Wizard = () => {
   const index = activeSteps.indexOf(step)
   const input = useMemo(() => toEstimateInput(answers), [answers])
   const output = useMemo(() => (
-    step === 'result' && input ? resultFor(input) : null
-  ), [step, input])
+    step === 'result' && input ? resultFor(input, preflight) : null
+  ), [step, input, preflight])
 
   useEffect(() => () => {
     if (timer.current !== null) window.clearTimeout(timer.current)
@@ -121,26 +124,27 @@ export const Wizard = () => {
     catch { setStorageFailed(true) }
   }
 
-  const go = (target: Step, nextAnswers: Answers, nextDirection: Direction = 'next') => {
+  const go = (target: Step, nextAnswers: Answers, nextDirection: Direction = 'next', acceptPending = false) => {
     if (guard.current) return
-    const safeStep = reachableStep(target, nextAnswers)
+    const nextSignature = preflightSignature(nextAnswers, publicConfig)
+    const safeStep = guardedStep(target, nextAnswers, publicConfig, acceptPending || pendingAccepted === nextSignature)
+    if (acceptPending && safeStep !== 'equipment') setPendingAccepted(nextSignature)
     guard.current = true
     if (timer.current !== null) window.clearTimeout(timer.current)
     timer.current = window.setTimeout(() => {
       guard.current = false
       timer.current = null
     }, transitionMs)
-    setAreaError('')
-    if (safeStep === 'area') setAreaText(nextAnswers.areaPing?.toString() ?? '')
+    setOutsideArea(false)
     setFlow({ step: safeStep, answers: nextAnswers, direction: nextDirection })
     persist(safeStep, nextAnswers)
   }
 
-  const advance = (nextAnswers = answers) => {
+  const advance = (nextAnswers = answers, acceptPending = false) => {
     if (!stepComplete(step, nextAnswers)) return
     const active = stepsFor(nextAnswers)
     const next = active[active.indexOf(step) + 1]
-    if (next) go(next, nextAnswers)
+    if (next) go(next, nextAnswers, 'next', acceptPending)
   }
 
   const goBack = () => {
@@ -161,8 +165,8 @@ export const Wizard = () => {
     setResume(null)
     setReviewEditing(false)
     setUpdatedConfig(false)
-    setAreaError('')
-    setAreaText('')
+    setOutsideArea(false)
+    setPendingAccepted(null)
     setFlow(freshFlow())
   }
 
@@ -170,8 +174,10 @@ export const Wizard = () => {
     if (!resume) return
     const { step: savedStep, answers: savedAnswers, configVersion } = resume
     setUpdatedConfig(configVersion !== publicConfig.configVersion)
-    setAreaText(savedAnswers.areaPing?.toString() ?? '')
-    setFlow({ step: savedStep, answers: savedAnswers, direction: 'next' })
+    setPendingAccepted(null)
+    const safeStep = guardedStep(savedStep, savedAnswers, publicConfig)
+    setFlow({ step: safeStep, answers: savedAnswers, direction: 'next' })
+    persist(safeStep, savedAnswers)
     setResume(null)
   }
 
@@ -185,7 +191,7 @@ export const Wizard = () => {
     if (updated > 0) equipment.push({ id, quantity: updated })
     equipment.sort((a, b) => a.id.localeCompare(b.id))
     const nextAnswers = { ...answers, equipment }
-    setFlow({ ...flow, answers: nextAnswers })
+    setFlow({ ...flow, step, answers: nextAnswers })
     persist(step, nextAnswers)
   }
 
@@ -196,16 +202,40 @@ export const Wizard = () => {
     advance(next)
   }
 
-  const submitArea = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
+  const chooseArea = (value: string) => {
     if (guard.current) return
-    const value = areaText.trim() ? Number(areaText.trim()) : NaN
-    if (!isArea(value)) {
-      setAreaError(Number.isFinite(value) ? '本流程僅適用 20–100 坪的一樓店面；其他條件需人工評估。' : '請輸入有效坪數。')
+    if (value === 'outside') {
+      setOutsideArea(true)
+      const nextAnswers = { ...answers }
+      delete nextAnswers.areaPing
+      setFlow({ ...flow, step: 'area', answers: nextAnswers })
+      persist('area', nextAnswers)
       return
     }
-    advance({ ...answers, areaPing: value })
+    const areaPing = Number(value)
+    if (!isArea(areaPing)) return
+    advance({ ...answers, areaPing })
   }
+
+  const preflightNotice = () => preflight.status === 'ready'
+    ? <p className="note" data-preflight="ready">{answers.mode === 'recommended' && !preflight.candidate
+      ? '目前至少有一組候選通過初步尺寸及能源檢查；完整推薦仍須確認，不等於現場可施工。'
+      : '目前符合初步尺寸及能源檢查，並不等於現場可施工確認。'}</p>
+    : <div className="soft-panel preflight-note" data-preflight={preflight.status} role={preflight.status === 'invalid' ? 'alert' : 'status'}>
+        <h3>{preflight.status === 'invalid' ? '目前配置無法通過初步檢查' : '配置資料待確認'}</h3>
+        <ul>{preflight.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul>
+        {preflight.suggestions.length > 0 && <ul>{preflight.suggestions.map((suggestion, index) => <li key={index}>{suggestion}</li>)}</ul>}
+        {preflight.status === 'pending' && <p>可以先保留非正式需求，但不代表已配置完成、設備可安裝或有正式估價。</p>}
+        {preflight.status === 'invalid' && <>
+          <p>請減少或調整機型、增加可用坪數、修改店面比例或工程條件，再重新檢查。</p>
+          <div className="button-row">
+            <button type="button" className="button button-secondary" onClick={() => go('area', answers, 'back')}>修改坪數</button>
+            <button type="button" className="button button-secondary" onClick={() => go('shape', answers, 'back')}>修改形狀</button>
+            <button type="button" className="button button-secondary" onClick={() => go('mode', answers, 'back')}>調整設備方式</button>
+            <button type="button" className="button button-secondary" onClick={() => go('gas', answers, 'back')}>修改工程條件</button>
+          </div><Contact />
+        </>}
+      </div>
 
   const question = (): ReactNode => {
     switch (step) {
@@ -223,22 +253,22 @@ export const Wizard = () => {
           {answers.county && islands.has(answers.county) && <p className="note">離島工程須人工評估；仍可先整理需求。</p>}
         </>
       case 'area':
-        return (
-          <form className="area-form" onSubmit={submitArea} noValidate>
-            <label htmlFor="area-ping">實際可使用坪數</label>
-            <div className="number-wrap">
-              <input id="area-ping" type="number" inputMode="decimal" autoComplete="off" min={20} max={100} step="any"
-                value={areaText} onChange={(event) => { setAreaText(event.currentTarget.value); setAreaError('') }}
-                aria-invalid={Boolean(areaError)} aria-describedby={areaError ? 'area-error' : 'area-hint'}
-                placeholder="例：30" />
-              <span aria-hidden="true">坪</span>
-            </div>
-            <p id="area-hint" className="muted">20–100 坪，不必填寫長寬。</p>
-            {areaError && <p className="form-error" role="alert" id="area-error">{areaError}</p>}
-            {areaError && areaText && Number.isFinite(Number(areaText)) && !isArea(Number(areaText)) && <Contact />}
-            <button type="submit" className="button button-primary">繼續 <Icon name="arrow" /></button>
-          </form>
-        )
+        return <div className="select-question">
+          <label htmlFor="area-ping">實際可使用坪數</label>
+          <div className="select-wrap">
+            <select id="area-ping" className="form-select" value={outsideArea ? 'outside' : answers.areaPing?.toString() ?? ''}
+              onChange={(event) => chooseArea(event.currentTarget.value)} aria-describedby="area-hint">
+              <option value="" disabled>請選擇坪數</option>
+              {areaChoices.map((area) => <option value={area} key={area}>{area} 坪</option>)}
+              <option value="outside">不在 20–100 坪範圍內／需人工諮詢</option>
+            </select>
+            <span className="select-arrow"><Icon name="down" size={17} /></span>
+          </div>
+          <p id="area-hint" className="muted">20–100 坪，每 1 坪一個選項，不必填寫長寬。</p>
+          {outsideArea ? <><p className="note" role="status">超出適用範圍須人工諮詢，不提供自動估價。</p><Contact /></>
+            : answers.areaPing !== undefined && <button type="button" className="button button-primary"
+              onClick={() => chooseArea(String(answers.areaPing))}>沿用 {answers.areaPing} 坪 <Icon name="arrow" /></button>}
+        </div>
       case 'shape':
         return <div className="choice-grid shape-grid">
           {shapes.map((shape) => <Choice key={shape}
@@ -279,13 +309,19 @@ export const Wizard = () => {
         </div>
       case 'equipment':
         return answers.mode === 'manual'
-          ? <EquipmentControls equipment={models} selection={answers.equipment ?? []} update={updateEquipment} next={() => advance()} />
+          ? <EquipmentControls equipment={models} selection={answers.equipment ?? []} update={updateEquipment}
+              blocked={preflight.status === 'invalid'} pending={preflight.status === 'pending'} notice={preflightNotice()}
+              next={() => advance(answers, preflight.status === 'pending')} />
           : <div className="soft-panel">
-              <h3>{liveConfiguration ? '已選智慧推薦' : '推薦資料待確認'}</h3>
+              <h3>智慧推薦需求</h3>
               <p>{liveConfiguration ? '完成風格與需求確認後，再嘗試產生一組符合基本條件的設備建議。'
                 : '目前沒有足夠的已核實規格來推薦配置。您仍可檢視需求摘要，或改為手動登記。'}</p>
+              {preflightNotice()}
               <div className="button-row">
-                <button type="button" className="button button-primary" onClick={() => advance()}>繼續 <Icon name="arrow" /></button>
+                <button type="button" className="button button-primary" disabled={preflight.status === 'invalid'}
+                  onClick={() => advance(answers, preflight.status === 'pending')}>
+                  {preflight.status === 'pending' ? '僅保留非正式需求' : '繼續'} <Icon name="arrow" />
+                </button>
                 <button type="button" className="button button-secondary" onClick={() => go('mode', answers, 'back')}>改為手動選擇</button>
               </div>
             </div>
@@ -301,7 +337,7 @@ export const Wizard = () => {
       case 'confirm':
         return input && <>
           <SelectionSummary input={input} models={models} onEdit={edit} />
-          {!liveConfiguration && <p className="note">本版不顯示正式金額，僅檢視所選條件與估價狀態。</p>}
+          {(preflight.status === 'pending' || !liveConfiguration) && <p className="note">非正式需求摘要；不顯示正式金額，不代表配置可施工。</p>}
           <button type="button" className="button button-primary" onClick={() => advance()}>檢視規劃結果 <Icon name="arrow" /></button>
         </>
       case 'result':
@@ -340,14 +376,15 @@ export const Wizard = () => {
       <div key={step} className={'wizard-content step-' + direction}>
         <div className="question-heading">
           <p className="eyebrow">{'0' + (stageFor[step] + 1)} / {stages[stageFor[step]]}</p>
-          <h1 id="question-title" tabIndex={-1} ref={heading}>{copy[step][0]}</h1>
+          <h1 id="question-title" tabIndex={-1} ref={heading}>{(step === 'confirm' || step === 'result') && preflight.status === 'pending'
+            ? '非正式需求摘要' : copy[step][0]}</h1>
           <p>{copy[step][1]}</p>
         </div>
         <section className="question-control" aria-labelledby="question-title">{question()}</section>
         {reviewEditing && step !== 'confirm' && step !== 'result' && input && (
           <button type="button" className="text-button review-jump"
             onClick={() => { if (!guard.current) { setReviewEditing(false); go('confirm', answers) } }}>
-            保留目前選擇，返回確認
+            保留目前選擇，重新檢查後返回確認
           </button>
         )}
       </div>

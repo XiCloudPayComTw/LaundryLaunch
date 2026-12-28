@@ -50,7 +50,7 @@ export const EstimateResultPanel = ({ input, models, onEdit, result, selection, 
   return (
     <div className="results">
       <div className="result-hero" data-qa="result-status" data-status={state}>
-        <p className="eyebrow">{range ? '初步估價｜含稅' : '規劃摘要｜非正式報價'}</p>
+        <p className="eyebrow">{range ? '初步估價｜含稅' : '非正式需求摘要｜不代表可施工'}</p>
         {range ? (
           <>
             <strong className="result-amount">NT$ {range.min.toLocaleString('zh-TW')} – {range.max.toLocaleString('zh-TW')}</strong>
