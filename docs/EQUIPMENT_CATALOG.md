@@ -1,30 +1,25 @@
-# 設備規格、素材與證據（研究初稿）
-研究日：2026-12-28。以下是公開型錄候選，不是台灣實際交付版本確認，所有設備價格未設定。W/D/H 單位 mm。保留本對話最新明列8款，不擅改名稱。
+# 設備規格、素材與證據
+更新 2026-12-28。已確認初始選型是以下八個型號及功能分類；不是已確認台灣交貨的完整版本、尺寸、容量與價格。禁止將候選型錄資料或歷史機型自動替換為正式規格；正式發布以前一律待核。
 
-| 型號 | 用途（待確認實品） | 容量 | 原廠候選 W×D×H | 狀態 |
-|---|---|---|---|---|
-| HCT020 | 單洗 | 20 lb / 約9kg | 660×785×1092 | Alliance 型錄；本地頁 660×767×1067，型錄版本差異待核 |
-| HCT030 | 單洗 | 30 lb / 13.6kg | 737×897×1143 | 本地頁 740×900×1150 |
-| HCT040 | 單洗 | 40 lb / 約18kg | 777×1074×1199 | 本地頁 780×1080×1200 |
-| HSG030 | 下洗上烘（依需求） | 待確認 | 未確認 | 官網下洗上烘類別標 HST-030，不能直接等同 |
-| HSG050 | 下洗上烘（依需求） | 待確認 | 未確認 | 官網下洗上烘類別標 HST-050，不能直接等同 |
-| HTT30 | 雙烘 | 30 lb×2 / 原廠13kg×2 | 800×1110×1940 | 原廠 vended stack 型錄 |
-| WD6-11 | 洗脫烘共用槽 | 洗15kg/烘11kg | 800×1262×1725 | 原廠2024 coin 版本；JP OPL 列深1336，需確認後綴 |
-| WD6-18 | 洗脫烘共用槽 | 洗27kg/烘18kg | 940×1357×1830 | 原廠2024 coin 版本；JP OPL 列深1434，需確認後綴 |
+| ID | 型號 | 品牌／系列 | 類型 | 洗／烘／共用槽 | 精確容量、尺寸、價格及素材 |
+|---|---|---|---|---|---|
+| EQ-001 | HCG020 | 優淨 | 單洗 | 1/0/0 | 待核 |
+| EQ-002 | HCG030 | 優淨 | 單洗 | 1/0/0 | 待核 |
+| EQ-003 | HCG040 | 優淨 | 單洗 | 1/0/0 | 待核 |
+| EQ-004 | HST030 | Huebsch | 單層烘衣 | 0/1/0 | 待核 |
+| EQ-005 | HST050 | Huebsch | 單層烘衣 | 0/1/0 | 待核 |
+| EQ-006 | HTT30 | Huebsch／Alliance Laundry Systems | 雙層烘衣 | 0/2/0 | 待核 |
+| EQ-007 | WD6-11 | Electrolux Professional | 洗脫烘共用槽 | 0/0/1 | 待核 |
+| EQ-008 | WD6-18 | Electrolux Professional | 洗脫烘共用槽 | 0/0/1 | 待核 |
 
-## 原廠/公司來源及產品照片候選
-- Alliance HCT 規格及型錄圖：https://docs.alliancelaundry.com/adv_pdf/AH18-0017_HCVendGalaxy400-600Washer-Extractor.pdf （規格頁4）
-- 潔而樂官網 HCT 類別（頁標 HCT、url/圖片 alt 有 HCG）：https://j26clean.com/products.html
-- 各型號本地詳頁：https://j26clean.com/products/commerce/hcg-020.html 、https://j26clean.com/products/commerce/hcg-020-2.html 、https://j26clean.com/products/commerce/hcg-020-2-2.html
-- 優淨產品類別 HCG（別名/不同版本需驗證）：https://www.pureclean.com.tw/eq.html
-- 潔而樂下洗上烘類別：https://j26clean.com/p1-2-2.html
-- HST-030 本地頁候選 797×1152×2023：https://j26clean.com/commerce-2-2/hcg-020-3-2.html
-- HST-050 本地頁候選 875×1302×2141：https://j26clean.com/commerce-2-2/hcg-020-2-3-2.html
-- Huebsch HTT30 原廠型錄及產品照：https://huebsch.com/wp-content/uploads/2021/10/DL_AH21-0137_SpecSheet_TumbleDryers_en-US.pdf
-- Electrolux WD6-11 2024投幣版規格與照片：https://www.electroluxprofessional.com/jp/coinlaundry/wd6-11/
-- WD6-18：https://www.electroluxprofessional.com/jp/coinlaundry/wd6-18/
-- 其他市場型錄：https://www.electroluxprofessional.com/en-my/wp-content/uploads/2025/04/File-01-_Brochure-Electrolux_TOSEI-Cover-Back-FAOL-compressed.pdf
-- JP OPL版本：https://www.electroluxprofessional.com/jp/wash-and-dry/
+HCT、HSG、HCN 既有研究不再納入本專案的初始型號及推薦。不得將 HST 單烘推定為 HSG 下洗上烘；任何變更須另核對。
+
+## 正式資料採證
+- 優淨 HCG 產品類別候選：https://www.pureclean.com.tw/eq.html
+- Huebsch HTT30 原廠型錄候選：https://huebsch.com/wp-content/uploads/2021/10/DL_AH21-0137_SpecSheet_TumbleDryers_en-US.pdf
+- Electrolux WD6-11 及 WD6-18 不同市場候選：https://www.electroluxprofessional.com/jp/coinlaundry/wd6-11/ 、https://www.electroluxprofessional.com/jp/coinlaundry/wd6-18/
+- 待公司提供本地完整訂購碼、銘牌、適用能源、安裝圖及照片使用授權；HST030/050 尚未取得足以證實本地版本的資料。
+- 本批沒有取得、下載、使用或授權公開產品照片。公開頁面清楚顯示待補素材，而非冒充產品。
 
 ## 資料治理
-每個設備: stable id、display model、完整版號、品牌、類型、洗/烘/共用槽、洗/烘容量 kg及lb、安裝 W/D/H、重量、清距、給排/排風/瓦斯/電力適用布林與可用氣種、展店估價專用價格、含稅標記、啟用狀態、規格來源/日期/確認狀態、素材來源/使用許可/確認狀態。不同版本不得任意合併。正式可選機型須確定實品尺寸、必要空間、功能與能源相容、估價價格及照片對應（及發布使用權）。未確認僅內部測試，不當成正式規格。因純前端靜態資源與PNG匯出限制，經授權後下載產品圖、最佳化並本地存放，避免熱連結與 canvas 跨域污染。此次僅完成來源索引，沒有下載或發布產品圖。
+每款設備需 stable id、型號、完整版號、品牌、類型、洗／烘／共用槽、容量、安裝尺寸、重量、清距、給排／排風／瓦斯／電力適用性及氣種、估價專用價格與含稅標記、狀態、規格來源/證據和照片授權。所有未知值以 null/pending 或明確標示，非零。共用槽單獨計數，不能同時計入獨立洗烘；工程按實體台數。待實際型號及素材、價格核准後方可使用於正式估價。

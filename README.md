@@ -14,6 +14,18 @@
 - [開發進度與交接](docs/HANDOFF.md)
 - [決策變更紀錄](docs/DECISIONS.md)
 
-目前僅建立規格基線，尚未完成程式開發及部署。公開 Repo 不得提交真實進貨成本、私人資料、密鑰、未授權素材或離線私有設定。所有正式估價數值均須經公司驗證。
+## 第一批開發（v0.1.0）
+兩個靜態應用與共用 TypeScript 引擎：`apps/public-estimator`（公開估價介面）、`apps/offline-manager`（獨立離線設定工具）、`packages/estimate-core`（設定驗證、空間／推薦／計價）。Node 24.24.0、npm 11，依賴使用 `package-lock.json` 鎖定。
 
-PR 審核；不自動合併。
+```sh
+npm ci
+npm run dev:public
+npm run dev:offline
+npm run check
+```
+
+`npm run build:public` 及 `npm run build:offline` 分別建置，不把離線管理或測試設定混入公開 Pages 成果。開發預覽使用 draft 設定，不輸出正式價格；正式發布使用 `npm run check:release` 與 `npm run build:release`，缺少核准完整設定及對應授權素材時一律阻擋。尚不具備正式估價／施工／正式網站發布條件。
+
+公開 Repo 不得提交真實進貨成本、私人資料、密鑰、未授權素材或離線私有設定。正式估價數值須經公司驗證。技術總監在實際品質審查、CI／可驗證測試通過且無重大未解缺失後，可依既有授權合併成果 PR；執行代理不自行合併。正式發布另有門檻，不因合併而自動核准。
+
+實際驗收、限制和下一階段見 [第一批 QA](docs/BATCH_001_QA.md) 及 [永久交接](docs/HANDOFF.md)。

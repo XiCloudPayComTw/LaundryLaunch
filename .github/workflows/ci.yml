@@ -1,0 +1,45 @@
+name: LaundryLaunch CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: laundrylaunch-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: npm run verify:bundles
+      - name: Verify release gate
+        run: |
+          if test -f config/public-release.json; then
+            npm run build:release && npm run verify:release
+          else
+            if output="$(npm run check:release 2>&1)"; then
+              echo "::error::Release gate accepted a missing production configuration"
+              exit 1
+            fi
+            printf '%s\n' "$output"
+            grep -F 'RELEASE_BLOCKED: 缺少有效的 config/public-release.json' <<< "$output"
+          fi

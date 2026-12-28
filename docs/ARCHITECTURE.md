@@ -2,7 +2,7 @@
 
 使用 React + Vite + TypeScript + Bootstrap 5 + SCSS。React 元件/功能箭頭函式，Router createHashRouter（GitHub Pages 專案 base /LaundryLaunch/）。Bootstrap 5 SCSS 自訂設計 token，不套過度預設樣式。RWD 手機/平板/桌面。不引入 Redux Toolkit、Axios，除非日後有實質需求（純前端優先）。
  
-建議目錄（尚未建立程式，實作時依必要性調整）：
+第一批程式目錄（以實際檔案及入口為準）：
 - apps/public-estimator：公開 app / routes / feature folders（intro, home, estimate, result, explore, contact）
 - apps/offline-manager：獨立離線 app，不進 Pages output
 - packages/estimate-core：純 TypeScript domain, validation, space, recommendation, pricing, config schema, unit tests（兩 app 共用）
