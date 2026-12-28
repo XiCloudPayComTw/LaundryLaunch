@@ -22,13 +22,10 @@ export const equipmentPreflight = (answers: Answers, config: EstimateConfig): Wi
   }
   // Candidate-only geometry search does not depend on region, decoration or pricing, nor reuse a prior manual list.
   if (answers.mode !== 'recommended') return pending(['尚未選擇設備方式。'])
-  const preliminary = recommendationPreflight(site, config)
-  if (preliminary.status !== 'ready') return {
-    ...preliminary, counts: null, space: null, candidate: null,
-  }
   const input = toEstimateInput(answers)
-  if (!input) return { ...preliminary, counts: null, space: null, candidate: null }
+  if (!input) return { ...recommendationPreflight(site, config), counts: null, space: null, candidate: null }
   // A real recommendation must pass independent preflight too; pricing is not considered until now.
+  // The core already checks each candidate, so avoid a second bounded geometry sweep here.
   const recommendation = recommendEquipment(input, config)
   if ((recommendation.status === 'ready' || recommendation.status === 'test') && recommendation.equipment?.length) {
     const checked = configurationPreflight({ ...site, equipment: recommendation.equipment }, config)
@@ -39,7 +36,7 @@ export const equipmentPreflight = (answers: Answers, config: EstimateConfig): Wi
     suggestions: ['請調整設備組合、格局、坪數或能源條件後再重新檢查。'],
     counts: null, space: null, candidate: null,
   }
-  return pending(['尚未取得可核實的推薦組合。'])
+  return pending(recommendation.reasons.length ? recommendation.reasons : ['尚未取得可核實的推薦組合。'])
 }
 
 export const preflightSignature = (answers: Answers, config: EstimateConfig): string =>
@@ -47,11 +44,26 @@ export const preflightSignature = (answers: Answers, config: EstimateConfig): st
     answers.naturalGasConnection, answers.waterTowerLocation, answers.mode,
     answers.mode === 'manual' ? answers.equipment : null])
 
+/** Single-entry cache scoped to one wizard and the immutable, validated public config.
+ * Artwork, focus, and navigation renders reuse the same geometry search; a changed
+ * configuration reference/version or pricing-relevant decoration never reuses it. */
+export const createWizardPreflightCache = (compute = equipmentPreflight): typeof equipmentPreflight => {
+  let entry: { config: EstimateConfig; key: string; value: WizardPreflight } | undefined
+  return (answers, config) => {
+    const key = preflightSignature(answers, config) + '|' + (answers.mode === 'recommended' ? answers.decoration ?? '' : '')
+    if (entry?.config === config && entry.key === key) return entry.value
+    const value = compute(answers, config)
+    entry = { config, key, value }
+    return value
+  }
+}
+
 /** Every navigation path (advance, back, edit/jump, resume and result render) uses the same guard.
  * Pending requires explicit per-choice-session acceptance; known invalid cannot be overridden. */
-export const guardedStep = (target: Step, answers: Answers, config: EstimateConfig, acceptedPending = false): Step => {
+export const guardedStep = (target: Step, answers: Answers, config: EstimateConfig, acceptedPending = false,
+  checkEquipment = equipmentPreflight): Step => {
   const safe = reachableStep(target, answers)
   if (safe !== 'decoration' && safe !== 'confirm' && safe !== 'result') return safe
-  const check = equipmentPreflight(answers, config)
+  const check = checkEquipment(answers, config)
   return check.status === 'invalid' || (check.status === 'pending' && !acceptedPending) ? 'equipment' : safe
 }

@@ -76,14 +76,14 @@ describe('R1：價格之前的獨立設備與空間預檢', () => {
     }
     assert.equal(configurationPreflight({ ...input, shape: '1:7' as EstimateInput['shape'] }, c).status, 'invalid')
     assert.equal(configurationPreflight({ ...input, gas: 'natural', naturalGasConnection: null }, c).status, 'invalid')
-    assert.equal(configurationPreflight({ ...input, equipment: [{ id: 'EQ-001', quantity: 65 }] }, c).status, 'invalid')
+    assert.equal(configurationPreflight({ ...input, equipment: [{ id: 'EQ-HCT020', quantity: 65 }] }, c).status, 'invalid')
     assert.equal(configurationPreflight({ ...input, equipment: [] }, c).status, 'invalid')
   })
 
   test('合成部分規格明確超過推估短邊，其他機型、附屬、價格未知也不能改列 pending', () => {
     const c = noPrices(syntheticConfig())
     c.status = 'draft'
-    const first = c.equipment.find(({ id }) => id === 'EQ-001')
+    const first = c.equipment.find(({ id }) => id === 'EQ-HCT020')
     const other = c.equipment.find(({ id }) => id === 'EQ-006')
     assert.ok(first?.dimensions && other)
     first.dimensions.depthMm = 4_000
@@ -209,6 +209,7 @@ describe('R1：價格之前的獨立設備與空間預檢', () => {
     const out = configurationPreflight(input, c)
     assert.equal(out.status, 'ready', out.reasons.join('; '))
     assert.deepEqual(out.counts, expected)
-    assert.equal(draftConfig.equipment.some((item) => item.kind === 'stackWasherDryer' || item.model.startsWith('HSG')), false)
+    assert.deepEqual(draftConfig.equipment.filter((item) => item.kind === 'stackWasherDryer').map((item) => item.model), ['HSG030', 'HSG050'])
+    assert.equal(draftConfig.equipment.find((item) => item.model === 'HSG030')?.verification, 'pending')
   })
 })

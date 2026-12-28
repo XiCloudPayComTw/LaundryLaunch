@@ -3,8 +3,9 @@ import type {
 } from './types.ts';
 import type { Selected } from './pricing.ts';
 import { calculatePricing, utilityCounts } from './pricing.ts';
-import { COUNTIES, MANUAL_COUNTIES, normalizeCounty } from './draft.ts';
-import { knownSpaceConflicts, siteEnvelope, validateSpace } from './space.ts';
+import { COUNTIES, MANUAL_COUNTIES, RETIRED_MODEL_IDS, normalizeCounty } from './draft.ts';
+import { knownSpaceConflicts, prepareSpace, siteEnvelope, validateSpace } from './space.ts';
+import type { PreparedSpace } from './space.ts';
 import { DECORATIONS, GAS_TYPES, SHAPES, equipmentGaps, hasWash, inList, numeric, textValue, validateConfig, validateConfigurationGeometry } from './validation.ts';
 
 export const MAX_PHYSICAL_EQUIPMENT = 64;
@@ -72,6 +73,7 @@ const selectedEquipment = (equipment: EquipmentSelection, config: EstimateConfig
   for (const row of equipment) {
     if (!row || typeof row !== 'object' || typeof row.id !== 'string' || seen.has(row.id) ||
       !numeric(row.quantity, 1, MAX_PHYSICAL_EQUIPMENT, true)) return { selected: [], invalid: '設備項目重複或數量非有效正整數' };
+    if (inList(row.id, RETIRED_MODEL_IDS)) return { selected: [], invalid: '舊版設備 ID 已退役，請重新選擇機型，不會自動替換' };
     const spec = config.equipment.find((item) => item.id === row.id && item.enabled);
     if (!spec) return { selected: [], invalid: '選擇了未知或未啟用的設備' };
     total += row.quantity;
@@ -90,8 +92,9 @@ const resultConfiguration = (
   counts: Counts | null = null,
 ): ConfigurationResult => ({ status, reasons, suggestions, counts, space });
 
-const preflightSelected = (input: ConfigurationInput, config: EstimateConfig, selected: Selected): ConfigurationResult => {
-  const space = siteEnvelope(input);
+const preflightSelected = (input: ConfigurationInput, config: EstimateConfig, selected: Selected,
+  prepared = prepareSpace(input, config)): ConfigurationResult => {
+  const { space } = prepared;
   if (!selected.length) return resultConfiguration('invalid', ['請至少選擇一台設備'], ['請增加設備，或返回選擇推薦模式'], space);
   const counts = slotCounts(selected);
   const gasIssues = selected
@@ -111,10 +114,10 @@ const preflightSelected = (input: ConfigurationInput, config: EstimateConfig, se
   });
   const tier = waterTowerTier(counts.washingUnits);
   const tank = config.tanks.find((item) => item.tier === tier) ?? null;
-  const fit = tank ? validateSpace(input, config, selected, tank) : null;
+  const fit = tank ? validateSpace(input, config, selected, tank, prepared) : null;
   const geometryIssues = fit
     ? (fit.state === 'invalid' ? fit.reasons : [])
-    : knownSpaceConflicts(input, config, selected, null);
+    : knownSpaceConflicts(input, config, selected, null, space);
   // Known conflicts take precedence over any other unknown equipment, fixture or price.
   if (gasIssues.length || geometryIssues.length) return resultConfiguration('invalid', [...gasIssues, ...geometryIssues], [
     ...(gasIssues.length ? ['請改選相容氣種的設備，或返回調整氣源'] : []),
@@ -262,11 +265,11 @@ const boundedCandidateInputs = (input: ConfigurationSiteInput, config: EstimateC
   return candidateInputs(prototypes(items), input.areaPing);
 };
 
-const checkCandidate = (input: ConfigurationSiteInput, config: EstimateConfig, equipment: EquipmentSelection) => {
+const checkCandidate = (input: ConfigurationSiteInput, config: EstimateConfig, equipment: EquipmentSelection, prepared: PreparedSpace) => {
   const { selected, invalid } = selectedEquipment(equipment, config);
   const preflight = invalid
     ? resultConfiguration('invalid', [invalid], ['請調整設備型號與數量'])
-    : preflightSelected({ ...input, equipment }, config, selected);
+    : preflightSelected({ ...input, equipment }, config, selected, prepared);
   return { selected, preflight };
 };
 
@@ -277,15 +280,21 @@ export const recommendationPreflight = (input: ConfigurationSiteInput, config: E
   const geometry = validateConfigurationGeometry(config);
   if (!geometry.ok) return { status: 'pending', reasons: ['設備與空間設定尚未完成驗證', ...geometry.errors.slice(0, 5)], suggestions: ['請先核對配置設定'], candidatesChecked: 0 };
   const selections = boundedCandidateInputs(input, config);
+  const prepared = prepareSpace(input, config);
   let pending = false;
   let candidatesChecked = 0;
   for (const equipment of selections) {
-    const { preflight } = checkCandidate(input, config, equipment);
+    const { preflight } = checkCandidate(input, config, equipment, prepared);
     candidatesChecked += 1;
     if (preflight.status === 'ready') return {
       status: 'ready', reasons: [], suggestions: ['有界初篩找到符合簡化模型的候選；尚未選出正式推薦，不代表現勘、施工可行或有正式價格'], candidatesChecked,
     };
-    if (preflight.status === 'pending') pending = true;
+    if (preflight.status === 'pending') {
+      pending = true;
+      // Missing site-wide fixture information cannot yield a ready layout for any candidate.
+      // Still exhaust known-invalid candidates until a non-invalid result is found.
+      if (prepared.boxes === null) break;
+    }
   }
   if (pending || selections.length === 0) return {
     status: 'pending', reasons: ['設備規格或必要設施待確認，暫不能建立已核實的推薦'], suggestions: ['可保留推薦模式為草稿；待規格齊全再預檢'], candidatesChecked,
@@ -307,15 +316,24 @@ export const recommendEquipment = (input: SiteInput, config: EstimateConfig): Re
   const checked = validateConfig(config);
   const region = checked.ok ? applicableRegion(input, config) : null;
   const selections = boundedCandidateInputs(input, config);
+  const prepared = prepareSpace(input, config);
   const passed: { selection: EquipmentSelection; total: number; partial: number }[] = [];
   let pending = false;
+  let candidatesChecked = 0;
   // Use weights only for a validated configuration; invalid/unavailable prices cannot affect the initial model.
   const w = checked.ok ? config.recommendation : null;
   for (const equipment of selections) {
-    const { selected, preflight } = checkCandidate(input, config, equipment);
+    const { selected, preflight } = checkCandidate(input, config, equipment, prepared);
+    candidatesChecked += 1;
     const candidate: EstimateInput = { ...input, equipment };
     if (preflight.status === 'invalid') continue;
-    if (preflight.status === 'pending' || !checked.ok || !w || !region || region.manual || config.status === 'draft') {
+    if (!checked.ok || !w || !region || region.manual || region.multiplier === null || config.status === 'draft' || prepared.boxes === null) {
+      // A common blocker makes every candidate unpriceable; one non-invalid candidate is
+      // enough to distinguish pending from an exhausted set of known-invalid candidates.
+      pending = true;
+      break;
+    }
+    if (preflight.status === 'pending') {
       pending = true;
       continue;
     }
@@ -338,10 +356,10 @@ export const recommendEquipment = (input: SiteInput, config: EstimateConfig): Re
     passed.push({ selection: equipment, total: tested.totalCents, partial });
   }
   if (!passed.length || !w) {
-    if (region?.manual && pending) return recommendationFailure('pending', ['此地區需要人工交通及工程評估'], selections.length);
+    if (region?.manual && pending) return recommendationFailure('pending', ['此地區需要人工交通及工程評估'], candidatesChecked);
     return recommendationFailure(pending || selections.length === 0 ? 'pending' : 'invalid', [
       pending || selections.length === 0 ? '設備、必要設施或計價條件未齊，無法提供已驗證推薦' : '有界初篩未找到可保留必要空間的配置，請調整設備、格局或坪數',
-    ], selections.length);
+    ], candidatesChecked);
   }
   const min = Math.min(...passed.map((p) => p.total));
   const max = Math.max(...passed.map((p) => p.total));
@@ -349,5 +367,5 @@ export const recommendEquipment = (input: SiteInput, config: EstimateConfig): Re
   // Fixed lexical tie-break after rounding avoids unstable floating point score ties.
   passed.sort((a, b) => Math.round(score(b) * 1e6) - Math.round(score(a) * 1e6) ||
     a.total - b.total || ordered(key(a.selection), key(b.selection)));
-  return { status: config.status === 'test' ? 'test' : 'ready', reasons: [], equipment: passed[0].selection, candidatesChecked: selections.length };
+  return { status: config.status === 'test' ? 'test' : 'ready', reasons: [], equipment: passed[0].selection, candidatesChecked };
 };

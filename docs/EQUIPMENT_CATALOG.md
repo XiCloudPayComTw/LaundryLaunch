@@ -1,25 +1,36 @@
-# 設備規格、素材與證據
-更新 2026-12-28（R1）。以下八個型號及功能分類是最新明確需求的暫定目錄；不是已確認台灣交貨的完整版本、尺寸、容量與價格。初始規格基線曾列 HCT020/030/040、HSG030/050（下洗上烘），與明確提供 HCG020/030/040、HST030/050 的完整替換清單有所衝突。R1 保留明列清單作為待確認的原型資料，待專案負責人／技術總監核對；不將兩批型號視為別名或替換實際規格。正式發布前須確認名稱、功能分類與原廠本地版本。禁止將候選型錄資料或歷史機型自動替換為正式規格；正式發布以前一律待核。
+# 設備型號清單與規格採證
 
-| ID | 型號 | 品牌／系列 | 類型 | 洗／烘／共用槽 | 精確容量、尺寸、價格及素材 |
-|---|---|---|---|---|---|
-| EQ-001 | HCG020 | 優淨 | 單洗 | 1/0/0 | 待核 |
-| EQ-002 | HCG030 | 優淨 | 單洗 | 1/0/0 | 待核 |
-| EQ-003 | HCG040 | 優淨 | 單洗 | 1/0/0 | 待核 |
-| EQ-004 | HST030 | Huebsch | 單層烘衣 | 0/1/0 | 待核 |
-| EQ-005 | HST050 | Huebsch | 單層烘衣 | 0/1/0 | 待核 |
-| EQ-006 | HTT30 | Huebsch／Alliance Laundry Systems | 雙層烘衣 | 0/2/0 | 待核 |
-| EQ-007 | WD6-11 | Electrolux Professional | 洗脫烘共用槽 | 0/0/1 | 待核 |
-| EQ-008 | WD6-18 | Electrolux Professional | 洗脫烘共用槽 | 0/0/1 | 待核 |
+## 2026-12-28 A 方案確認（第二批，覆蓋 B 草案）
+正式的初始**型號名稱**以下列八款為準。功能分類是估價資料模型的候選用途，不等同已核對實品。完整訂購版本、台灣市場安裝規格、容量、清距、能源、售價與照片使用權仍待公司核定。
 
-HCT、HSG、HCN 是歷史候選或不同版本；R1 不將它們加入八款待核目錄、不作別名。不得將 HST 單烘推定為 HSG 下洗上烘；任何型號及實體功能變更須另核對。合成測試中的通用下洗上烘設備是資料模型覆蓋，不代表真實 HSG/HST 已核定。
+| Stable ID | 選定型號 | 品牌／系列 | 候選類型 | 洗／烘／共用槽 |
+|---|---|---|---|---|
+| EQ-HCT020 | HCT020 | 優淨 | 單洗 | 1/0/0 |
+| EQ-HCT030 | HCT030 | 優淨 | 單洗 | 1/0/0 |
+| EQ-HCT040 | HCT040 | 優淨 | 單洗 | 1/0/0 |
+| EQ-HSG030 | HSG030 | Huebsch | 下洗上烘 | 1/1/0 |
+| EQ-HSG050 | HSG050 | Huebsch | 下洗上烘 | 1/1/0 |
+| EQ-006 | HTT30 | Huebsch／Alliance Laundry Systems | 雙層烘衣 | 0/2/0 |
+| EQ-007 | WD6-11 | Electrolux Professional | 洗脫烘共用槽 | 0/0/1 |
+| EQ-008 | WD6-18 | Electrolux Professional | 洗脫烘共用槽 | 0/0/1 |
 
-## 正式資料採證
-- 優淨 HCG 產品類別候選：https://www.pureclean.com.tw/eq.html
-- Huebsch HTT30 原廠型錄候選：https://huebsch.com/wp-content/uploads/2021/10/DL_AH21-0137_SpecSheet_TumbleDryers_en-US.pdf
-- Electrolux WD6-11 及 WD6-18 不同市場候選：https://www.electroluxprofessional.com/jp/coinlaundry/wd6-11/ 、https://www.electroluxprofessional.com/jp/coinlaundry/wd6-18/
-- 待公司提供本地完整訂購碼、銘牌、適用能源、安裝圖及照片使用授權；HST030/050 尚未取得足以證實本地版本的資料。
-- 本批沒有取得、下載、使用或授權公開產品照片。公開頁面清楚顯示待補素材，而非冒充產品。
+退役 EQ-001–005 與 HCG020/030/040、HST030/050，不能沉默改指 A 的不同型號或自動移植規格與價格。第二批草稿 configVersion `draft-2026-12-28.3`，結構 schemaVersion 1 保持，舊設定匯入須辨識退役型號並要求重新建置。相同 HTT30/WD6 三款 stable ID 保留。已有客戶草稿需要重新選擇受影響設備，但可保留其他有效條件；重算結果，沒有已核准的舊報價。
 
-## 資料治理
-每款設備需 stable id、型號、完整版號、品牌、類型、洗／烘／共用槽、容量、安裝尺寸、重量、清距、給排／排風／瓦斯／電力適用性及氣種、估價專用價格與含稅標記、狀態、規格來源/證據和照片授權。所有未知值以 null/pending 或明確標示，非零。共用槽單獨計數，不能同時計入獨立洗烘；工程按實體台數。待實際型號及素材、價格核准後方可使用於正式估價。
+## 候選原廠來源（調查日 2026-12-28；未核實本地訂購版本）
+以下數值僅是原廠文獻中具體版本/系列的參考，不寫入公開 draft、production config 或推薦/計價。單位名義容量與 mm；不使用包裝尺寸作為安裝外框。
+
+| 型號 | 候選容量與 W × D × H（mm） | 來源及限制 |
+|---|---|---|
+| HCT020 | 20 lb，660 × 785 × 1092 | [AH18-0017 p.4](https://docs.alliancelaundry.com/adv_pdf/AH18-0017_HCVendGalaxy400-600Washer-Extractor.pdf#page=4)，Galaxy 600 HCT 系列。與本地優淨選定供貨的型號後綴、電氣版本及商品品牌關係待確認。 |
+| HCT030 | 30 lb，737 × 897 × 1143 | 同 AH18-0017。 |
+| HCT040 | 40 lb，777 × 1074 × 1199 | 同 AH18-0017。 |
+| HSG030 | 30 lb 洗／30 lb 烘，櫃體候選約 797 × 1152 × 2023 | [F8690001ENR9](https://docs.alliancelaundry.com/tech_pdf/Production/F8690001en.pdf#page=17) 列 HSG030 型號分支及 S30 規格，p.20–23 櫃體 K/H/L；F=800 mm，完整外廓需核對圖與銘牌。電熱與燃氣版本有差異。 |
+| HSG050 | 50 lb 洗／50 lb 烘，櫃體候選約 875 × 1302 × 2141 | 同 F8690001ENR9 的 S50 族，F=902 mm，完整外廓需核對；原廠文件列燃氣型，當地實際燃料、完整訂購碼待核。另 [F8745401EN](https://docs.alliancelaundry.com/tech_pdf/Production/F8745401en.pdf#page=15) 具 HSG030/HSG050 的不同後綴及容量族。 |
+| HTT30 | 每槽 30 lb ×2，800 × 1110 × 1940 | [AH21-0137 p.1](https://huebsch.com/wp-content/uploads/2021/10/DL_AH21-0137_SpecSheet_TumbleDryers_en-US.pdf#page=1)，vended stack；需核對氣種及電氣版本。 |
+| WD6-11 | 洗15 kg／烘11 kg，800 × 1262 × 1725 | [日本 2024 投幣版產品頁](https://www.electroluxprofessional.com/jp/coinlaundry/wd6-11/)；JP OPL/Touch 等版本需分別核對，不可視為台灣同版。 |
+| WD6-18 | 洗27 kg／烘18 kg，940 × 1357 × 1830 | [日本 2024 投幣版產品頁](https://www.electroluxprofessional.com/jp/coinlaundry/wd6-18/)；[JP OPL](https://www.electroluxprofessional.com/jp/wash-and-dry/) 與 [投幣版 2025 型錄](https://www.electroluxprofessional.com/jp/wp-content/uploads/2025/02/250217_Electrolux_coin_catalog_6.0_LR.pdf#page=28) 有不同後綴與深度/接口表示，需確認本地供貨與安裝尺寸。 |
+
+[Huebsch 原廠下洗上烘產品頁](https://huebsch.com/product/vended/stacked-washer-extractor-tumble-dryers/) 支持 30/50 lb 類別。上述只擷取型錄資料的少量事實及來源，不重製型錄圖片或圖紙。未下載、發布或取得商業配圖使用權；在 UI 明示素材待補，非真品示意。無任何實際估價單價。不得自動將候選資料納入正式設定。
+
+## 正式發布前採證
+對每個啟用型號取得本地完整型號/銘牌/原廠安裝資料、實際 W/D/H 及前後清距、容量與洗烘功能、電壓相數/給排/燃料/排風等、真正可公開產品照片權利、公司核定估價價格與稅標記。正式資料須經公司確認；原廠候選、行銷名稱、別的市場版本、歷史草案不能當實品來源。數值缺失保持 null/pending，非零元或虛構尺寸。工程以實體機組計數；洗脫烘共用槽不重複計入獨立洗/烘。實際配置仍須現勘校正。

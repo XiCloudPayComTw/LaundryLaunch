@@ -6,7 +6,7 @@ import {
   type Answers,
 } from '../apps/public-estimator/src/features/estimate/draft.ts'
 import {
-  equipmentPreflight, guardedStep, preflightSignature,
+  createWizardPreflightCache, equipmentPreflight, guardedStep, preflightSignature,
 } from '../apps/public-estimator/src/features/estimate/preflight.ts'
 import { syntheticConfig, syntheticInput } from './fixtures/synthetic.ts'
 
@@ -28,7 +28,7 @@ describe('R1：公開問答預檢、恢復及整數坪數', () => {
 
   test('已知無解時，下一步、返回修改及任一資料跳轉都不能繞過設備預檢', () => {
     const c = syntheticConfig()
-    const target = c.equipment.find(({ id }) => id === 'EQ-001')
+    const target = c.equipment.find(({ id }) => id === 'EQ-HCT020')
     assert.ok(target?.dimensions)
     target.dimensions.depthMm = 4_000
     c.pricing.taxRate = null
@@ -84,7 +84,7 @@ describe('R1：公開問答預檢、恢復及整數坪數', () => {
     assert.notEqual(preflightSignature(answers, draftConfig), preflightSignature({ ...answers, gas: 'natural' }, draftConfig))
     assert.notEqual(preflightSignature(answers, draftConfig), preflightSignature({ ...answers, areaPing: 32 }, draftConfig))
     assert.notEqual(preflightSignature(answers, draftConfig), preflightSignature({ ...answers, county: '彰化縣', district: '彰化市' }, draftConfig))
-    assert.notEqual(preflightSignature(answers, draftConfig), preflightSignature({ ...answers, equipment: [{ id: 'EQ-001', quantity: 2 }] }, draftConfig))
+    assert.notEqual(preflightSignature(answers, draftConfig), preflightSignature({ ...answers, equipment: [{ id: 'EQ-HCT020', quantity: 2 }] }, draftConfig))
     assert.notEqual(preflightSignature(answers, draftConfig), preflightSignature(answers, { ...draftConfig, configVersion: 'another-version' }))
   })
 
@@ -133,3 +133,26 @@ describe('R1：公開問答預檢、恢復及整數坪數', () => {
     assert.equal(guardedStep('result', complete, c, true), 'equipment')
   })
 })
+
+test('同條件重複渲染重用預檢，推薦裝潢／配置／版本改變立即重算', () => {
+  let calls = 0;
+  const checked = createWizardPreflightCache((answers, config) => {
+    calls += 1;
+    return equipmentPreflight(answers, config);
+  });
+  const manual = syntheticInput();
+  const first = checked(manual, draftConfig);
+  assert.strictEqual(checked({ ...manual }, draftConfig), first);
+  assert.strictEqual(checked({ ...manual, decoration: 'C' }, draftConfig), first);
+  assert.equal(calls, 1);
+  checked({ ...manual, areaPing: 33 }, draftConfig);
+  assert.equal(calls, 2);
+  const recommended = { ...manual, mode: 'recommended' as const };
+  checked(recommended, draftConfig);
+  checked({ ...recommended, decoration: 'C' }, draftConfig);
+  assert.equal(calls, 4);
+  checked(recommended, { ...draftConfig, configVersion: 'new-client-version' });
+  assert.equal(calls, 5);
+  checked(recommended, draftConfig);
+  assert.equal(calls, 6);
+});

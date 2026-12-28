@@ -41,9 +41,9 @@ export const syntheticConfig = (): EstimateConfig => {
   c.status = 'test'
   c.configVersion = 'fixture-qa-001'
   c.equipment = c.equipment
-    .filter(({ id }) => ['EQ-001', 'EQ-006', 'EQ-007'].includes(id))
+    .filter(({ id }) => ['EQ-HCT020', 'EQ-006', 'EQ-007'].includes(id))
     .map((item) => {
-      if (item.id === 'EQ-001') {
+      if (item.id === 'EQ-HCT020') {
         return machine(item, {
           washKg: 10, dryKg: null, water: true, drainage: true,
           price: { amount: 91_000, taxIncluded: false },
@@ -101,7 +101,7 @@ export const syntheticInput = (): EstimateInput => ({
   gas: 'lpg', naturalGasConnection: null, waterTowerLocation: 'indoor',
   decoration: 'B', mode: 'manual',
   equipment: [
-    { id: 'EQ-001', quantity: 2 },
+    { id: 'EQ-HCT020', quantity: 2 },
     { id: 'EQ-006', quantity: 1 },
     { id: 'EQ-007', quantity: 1 },
   ],

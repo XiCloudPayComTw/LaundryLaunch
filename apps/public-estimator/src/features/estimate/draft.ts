@@ -25,6 +25,7 @@ export interface SavedDraft {
   configVersion: string
   step: Step
   answers: Answers
+  equipmentReviewRequired?: true
 }
 
 export const areaChoices = Array.from({ length: 81 }, (_, index) => index + 20)
@@ -80,6 +81,10 @@ export const reachableStep = (step: Step, answers: Answers): Step => {
   return active.slice(0, active.indexOf(from)).find((key) => !stepComplete(key, answers)) ?? from
 }
 
+/** A catalog change never turns an old selection into another product with the same quantity. */
+export const catalogReviewStep = (step: Step, reviewRequired: boolean): Step =>
+  reviewRequired && allSteps.indexOf(step) > allSteps.indexOf('equipment') ? 'equipment' : step
+
 export const toEstimateInput = (answers: Answers): EstimateInput | null => {
   const { county, district, areaPing, shape, gas, naturalGasConnection, waterTowerLocation, decoration, mode } = answers
   if (!isCounty(county) || !isDistrict(county, district) || !isArea(areaPing)
@@ -95,8 +100,10 @@ export const toEstimateInput = (answers: Answers): EstimateInput | null => {
   }
 }
 
-export const serializeDraft = (step: Step, answers: Answers, configVersion: string, now = Date.now()): string =>
-  JSON.stringify({ schemaVersion: 1, savedAt: now, configVersion, step, answers } satisfies SavedDraft)
+export const serializeDraft = (step: Step, answers: Answers, configVersion: string, now = Date.now(), equipmentReviewRequired = false): string =>
+  JSON.stringify({ schemaVersion: 1, savedAt: now, configVersion, step, answers,
+    ...(equipmentReviewRequired ? { equipmentReviewRequired: true } : {}),
+  } satisfies SavedDraft)
 
 /** Parse unknown storage and rebuild only whitelisted fields; never persist prices, derived results or exact addresses. */
 export const parseSavedDraft = (raw: string | null, modelIds: ReadonlySet<string>, now = Date.now()): SavedDraft | null => {
@@ -120,12 +127,21 @@ export const parseSavedDraft = (raw: string | null, modelIds: ReadonlySet<string
     } else if (answers.gas === 'lpg') answers.naturalGasConnection = null
     if (isOneOf(a.waterTowerLocation, towerLocations)) answers.waterTowerLocation = a.waterTowerLocation
     if (isOneOf(a.mode, modes)) answers.mode = a.mode
-    if (validSelection(a.equipment, modelIds)) answers.equipment = a.equipment.map(({ id, quantity }) => ({ id, quantity }))
+    let equipmentReviewRequired = payload.equipmentReviewRequired === true
+    if (validSelection(a.equipment, modelIds)) {
+      answers.equipment = a.equipment.map(({ id, quantity }) => ({ id, quantity }))
+    } else if (Array.isArray(a.equipment) && a.equipment.length > 0) {
+      equipmentReviewRequired = true
+      // Retain only still-available selections. Unrecognized IDs are not aliases for new models.
+      const retained = a.equipment.filter((row) => isRecord(row) && typeof row.id === 'string' && modelIds.has(row.id))
+      if (retained.length && validSelection(retained, modelIds)) answers.equipment = retained.map(({ id, quantity }) => ({ id, quantity }))
+    }
     if (isOneOf(a.decoration, decorations)) answers.decoration = a.decoration
     if (!answers.county) return null
     return {
       schemaVersion: 1, savedAt: payload.savedAt, configVersion: payload.configVersion,
-      step: reachableStep(payload.step, answers), answers,
+      step: reachableStep(catalogReviewStep(payload.step, equipmentReviewRequired), answers), answers,
+      ...(equipmentReviewRequired ? { equipmentReviewRequired: true } : {}),
     }
   } catch {
     return null

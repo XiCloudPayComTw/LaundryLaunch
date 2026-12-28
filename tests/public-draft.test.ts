@@ -11,13 +11,13 @@ import {
   type Answers,
 } from '../apps/public-estimator/src/features/estimate/draft.ts'
 
-const ids = new Set(['EQ-001', 'EQ-006'])
+const ids = new Set(['EQ-HCT020', 'EQ-006'])
 const version = 'draft-test-only'
 const now = Date.UTC(2026, 11, 28, 7)
 const answers = (): Answers => ({
   county: '臺中市', district: '西屯區', areaPing: 32, shape: '1:1.5',
   gas: 'lpg', naturalGasConnection: null, waterTowerLocation: 'roof',
-  mode: 'manual', equipment: [{ id: 'EQ-001', quantity: 1 }, { id: 'EQ-006', quantity: 1 }],
+  mode: 'manual', equipment: [{ id: 'EQ-HCT020', quantity: 1 }, { id: 'EQ-006', quantity: 1 }],
   decoration: 'A',
 })
 

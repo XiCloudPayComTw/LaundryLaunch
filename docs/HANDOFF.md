@@ -30,3 +30,12 @@
 - 型號交接衝突：最新明列完整 HCG／HST／HTT30／WD6 八款仍作待核原型；曾列 HCT／HSG 的規格基線與其不同，尚待專案負責人／技術總監確認實品及功能分類。不當別名、不推定具體規格；通用下洗上烘資料模型以合成案例覆蓋槽數與實體台數，並非確認真品。
 - 本次沿用三位原生專業代理：核心與 QA GPT-6.2 Sol Extra High、前端 GPT-6.2 Sol High。沒有重跑架構、ImageGen、跨平台委派或額外付費工具。保留上一版與原 PR；CI／lockfile 不變。
 - [R1 獨立 QA](BATCH_001_R1_QA.md)：原 33＋新增 17＝50/50 項，乾淨 npm ci、typecheck、lint、兩 build、bundle isolation 與三個負向 release 檢查通過。實際桌面/手機與 file:// 仍未驗，遠端 CI 取本次修正 head 的實際 Actions 結果。正式發布仍 HOLD。回滾保留歷史，以原 commit 為基礎提出 revert PR，不強推。
+
+
+## 第二批（2026-12-28）
+- main 已包含第一批與 R1，過去 B 草案由現行 A 方案覆蓋；HCT020/030/040、HSG030/050、HTT30、WD6-11/18 是初始八個型號名稱。新五個 stable ID 不沿用已退役身份，舊草稿安全保留其他條件並要求重選；舊設定需重新確認。草稿 .3，所有規格、照片、能源、實際估價價格仍未核准。[原廠候選資料](EQUIPMENT_CATALOG.md) 只供追溯，不進 runtime；不得將候選或合成資料當實品。
+- 共用估價核心維持 R1 配置前檢、推薦與計價。共通缺項時無需重複枚舉全部候選；原生合成差異測試 648 條件／1,296 個預檢和推薦，結論等價（排除實際嘗試數）。草稿 20/40/70/100 坪 native Node paired median 3.126→1.786ms；不是手機量測。完整合成案例僅小差，不聲稱加速。前端同條件 memo 合成檢查 48→1 次，不等於真實設備效能。
+- 離線視覺化工作台分段欄位、差異、驗證、匯入/備份/匯出、本機儲存降級及試算，獨立 single HTML，不進公開 bundle；工作台本身不授予正式發布權。
+- 公版提升手機、適用範圍、保留安全預檢，原生 Canvas 產生 1080×1920 以上手機 PNG。正式未核時明確非正式需求摘要，不含價格或冒充未確認品牌／聯繫；不載外部字型或照片。依裝置內建中文字型顯示，實體裝置字形與分享面板另驗。
+- 4 位原生 GPT-6.2 Sol 代理：架構、核心、QA Extra High，公版 UI High。QA 隔離 npm ci 140 packages、63/63（原50+13）／13 suites、雙 build、預覽5檔／離線單一HTML；root npm run check exit0，正式 gate 負向驗證通過。真實瀏覽器 e2e 11 項，Dot 本機無引擎，已配置官方 GitHub Actions headless Chromium；結果以該 head 實際 CI 為準，詳見 [第二批 QA](BATCH_002_QA.md)。非正式 preview artifact 僅本機使用，沒有部署。
+- 下一批：根據實際遠端 browser E2E 與使用者預覽驗收，補實體 iOS/Android/鍵盤與字型/分享、公司正式素材聯絡方式、實機完全版訂購碼與尺寸、能源清距及案例校正、正式計價資料。正式發布另有公司完整核准與 release gate，不因 PR 合併而放寬。回滾使用 revert PR，不覆寫歷史。

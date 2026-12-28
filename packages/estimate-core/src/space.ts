@@ -76,15 +76,27 @@ const fixtureBoxes = (config: EstimateConfig): Box[] | null => {
       rotate: true,
     } : { ...f.footprint, rotate: true }, f.quantity);
   }
-  return boxes.length <= MAX_PACK_BOXES ? boxes : null;
+  if (boxes.length > MAX_PACK_BOXES) return null;
+  return boxes.sort((a, b) => area(b) - area(a) || Math.max(b.depthMm, b.widthMm) - Math.max(a.depthMm, a.widthMm));
 };
+
+/** Snapshot kept only within one synchronous calculation (never retained across config edits). */
+export const prepareSpace = (input: Pick<ConfigurationInput, 'areaPing' | 'shape'>, config: EstimateConfig) => {
+  const space = siteEnvelope(input);
+  const boxes = fixtureBoxes(config);
+  return {
+    space, boxes, fixtureArea: boxes?.reduce((sum, box) => sum + area(box), 0) ?? 0,
+    rooms: orientations({ widthMm: space.longMm, depthMm: space.shortMm }, true),
+    roomArea: space.shortMm * space.longMm,
+  };
+};
+export type PreparedSpace = ReturnType<typeof prepareSpace>;
 
 // Place into disjoint free rectangles; choose the tightest containing rectangle first.
 // Use two guillotine splits to avoid a single brittle packing direction.
 const fitsBoxes = (boxes: Box[], empty: Room[], splitAlongWidth: boolean): boolean => {
   const free = empty.filter((r) => r.widthMm > 0 && r.depthMm > 0);
-  const ordered = boxes.slice().sort((a, b) => area(b) - area(a) || Math.max(b.depthMm, b.widthMm) - Math.max(a.depthMm, a.widthMm));
-  for (const box of ordered) {
+  for (const box of boxes) {
     let choice: { index: number; w: number; d: number; score: number } | null = null;
     for (let index = 0; index < free.length; index += 1) {
       const f = free[index];
@@ -127,8 +139,8 @@ const fitsRoom = (room: Room, bank: Room, boxes: Box[]): boolean => {
  * This only disproves a configuration under the selected rectangular model.
  * Unmeasured occupancy is omitted from the lower bound, never treated as a valid zero-size fixture.
  */
-export const knownSpaceConflicts = (input: ConfigurationInput, config: EstimateConfig, selected: Selected, tank: Tank | null): string[] => {
-  const { shortMm, longMm } = siteEnvelope(input);
+export const knownSpaceConflicts = (input: ConfigurationInput, config: EstimateConfig, selected: Selected, tank: Tank | null,
+  { shortMm, longMm }: Pick<SpaceResult, 'shortMm' | 'longMm'> = siteEnvelope(input)): string[] => {
   const rules = config.spaceRules;
   const reasons: string[] = [];
   const doorBay = Math.max(rules.serviceDoorMm, rules.singleAisleMm);
@@ -175,13 +187,13 @@ export const knownSpaceConflicts = (input: ConfigurationInput, config: EstimateC
   return reasons;
 };
 
-export const validateSpace = (input: ConfigurationInput, config: EstimateConfig, selected: Selected, tank: Tank) => {
-  const space = siteEnvelope(input);
+export const validateSpace = (input: ConfigurationInput, config: EstimateConfig, selected: Selected, tank: Tank,
+  prepared = prepareSpace(input, config)) => {
+  const { space, boxes, fixtureArea, rooms, roomArea } = prepared;
   const rules = config.spaceRules;
-  const conflicts = knownSpaceConflicts(input, config, selected, tank);
+  const conflicts = knownSpaceConflicts(input, config, selected, tank, space);
   if (conflicts.length) return { state: 'invalid' as const, reasons: conflicts, space };
   const arrangements = rowsFor(selected, rules);
-  const boxes = fixtureBoxes(config);
   if (!arrangements.length) return { state: 'pending' as const, reasons: ['設備尺寸或維修清距待確認'], space };
   if (boxes === null) return { state: 'pending' as const, reasons: ['必要設施尺寸、數量或中島端部清距待確認'], space };
   if (tank.footprint === null) return { state: 'pending' as const, reasons: ['水塔（含配件及清距）尺寸待確認'], space };
@@ -189,10 +201,7 @@ export const validateSpace = (input: ConfigurationInput, config: EstimateConfig,
   if (space.shortMm < minimumWidth) {
     return { state: 'invalid' as const, reasons: [`推估短邊不足（至少約 ${(minimumWidth / 1000).toFixed(2)} 公尺）；請調整格局、設備或坪數`], space };
   }
-  const rooms = orientations({ widthMm: space.longMm, depthMm: space.shortMm }, true);
   const tankOptions = input.waterTowerLocation === 'indoor' ? orientations(tank.footprint, true) : [null];
-  const fixtureArea = boxes.reduce((sum, box) => sum + area(box), 0);
-  const roomArea = space.shortMm * space.longMm;
   let best: SpaceResult | null = null;
   for (const rows of arrangements) {
     const rowDepth = rows.reduce((sum, r) => sum + r.depthMm + r.rearMm, 0);
