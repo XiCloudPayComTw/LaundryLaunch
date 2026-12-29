@@ -1,4 +1,4 @@
-import { COUNTIES, MANUAL_COUNTIES, normalizeCounty } from './draft.ts';
+import { COUNTIES, MANUAL_COUNTIES, RETIRED_MODEL_IDS, RETIRED_MODEL_NAMES, normalizeCounty } from './draft.ts';
 import type { EquipmentKind, EstimateConfig, FixtureKind, Utility, ValidationResult } from './types.ts';
 
 export const UTILITY_KEYS = ['electricity', 'water', 'drainage', 'exhaust', 'gas'] as const satisfies readonly Utility[];
@@ -12,6 +12,7 @@ const WEIGHT_KEYS = ['balance', 'diversity', 'service', 'utilization', 'cost', '
 
 const MAX_CONFIG_ERRORS = 96;
 const MAX_MONEY = 100_000_000;
+const normalizedModelName = (name: string): string => name.normalize('NFKC').toUpperCase().replace(/[\s_\-‐‑–—]+/gu, '');
 
 export const hasWash = (kind: EquipmentKind): boolean =>
   kind === 'washer' || kind === 'washerDryer' || kind === 'stackWasherDryer';
@@ -132,7 +133,11 @@ const equipmentStructure = (v: Validator, item: unknown, p: string, geometryOnly
   if (!d) return null;
   const validId = typeof d.id === 'string' && /^[A-Z0-9][A-Z0-9_-]{0,63}$/u.test(d.id);
   v.check(validId, p + '.id', '須為穩定設備 ID（大寫英數、-、_）');
+  v.check(!inList(d.id, RETIRED_MODEL_IDS), p + '.id', '此設備 ID 已退役，請備份原設定並依新版設備目錄重新建立，不可沿用或對應其他型號');
   for (const k of ['model', 'brand']) v.check(textValue(d[k], 100), p + '.' + k, '須為非空文字');
+  if (textValue(d.model, 100)) {
+    v.check(!inList(normalizedModelName(d.model), RETIRED_MODEL_NAMES), p + '.model', '此型號已退出初始目錄，請備份原設定並重新選擇，不可視為新版型號別名');
+  }
   const validKind = inList(d.kind, KIND);
   v.check(validKind, p + '.kind', '設備類型不支援');
   v.check(bool(d.enabled), p + '.enabled', '須為布林值');

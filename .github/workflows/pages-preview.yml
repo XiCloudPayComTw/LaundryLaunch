@@ -1,0 +1,111 @@
+name: LaundryLaunch Pages (manual draft-only preview)
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_preview:
+        description: '同意任何人均可瀏覽的非正式驗收版，不是正式報價或正式營運'
+        type: boolean
+        required: true
+        default: false
+      reviewed_sha:
+        description: '已經完成審查的 main 完整 40 字元 commit SHA'
+        type: string
+        required: true
+
+permissions: {}
+
+# The existing production workflow uses exactly this same group.
+# A preview can never race an official release deployment within these workflows.
+concurrency:
+  group: laundrylaunch-pages
+  cancel-in-progress: false
+
+jobs:
+  authorization:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Reject branches, non-manual events and missing opt-in
+        env:
+          PREVIEW_OPT_IN: ${{ inputs.publish_preview }}
+          REVIEWED_SHA: ${{ inputs.reviewed_sha }}
+        shell: bash
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "$GITHUB_REF" != refs/heads/main || "$PREVIEW_OPT_IN" != true ]]; then
+            echo 'PREVIEW_BLOCKED: 僅允許明確同意的 main 手動驗收。' >&2
+            exit 1
+          fi
+          if [[ ! "$REVIEWED_SHA" =~ ^[0-9a-f]{40}$ || "$REVIEWED_SHA" != "$GITHUB_SHA" ]]; then
+            echo 'PREVIEW_BLOCKED: 輸入的已審查 SHA 必須等於此次 main workflow 版本。' >&2
+            exit 1
+          fi
+
+  build:
+    needs: authorization
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_preview == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Verify reviewed main and absence of any production settings
+        env:
+          PREVIEW_OPT_IN: ${{ inputs.publish_preview }}
+          REVIEWED_SHA: ${{ inputs.reviewed_sha }}
+        run: node scripts/check-pages-preview.ts
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run typecheck && npm run lint && npm test
+      - name: Build dedicated draft-only preview
+        env:
+          LAUNDRYLAUNCH_PREVIEW_SHA: ${{ github.sha }}
+        run: npm run build:preview
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: false
+      - name: Upload ONLY the verified public draft site
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: apps/public-estimator/dist
+
+  deploy:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_preview == true && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+      - name: Recheck exact main, production history and current public site
+        env:
+          PREVIEW_OPT_IN: ${{ inputs.publish_preview }}
+          REVIEWED_SHA: ${{ inputs.reviewed_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/check-pages-preview.ts --live-site
+      - name: Deploy explicitly authorized nonformal preview
+        id: deployment
+        uses: actions/deploy-pages@v4

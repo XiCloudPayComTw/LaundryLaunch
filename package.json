@@ -3,9 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24.24.0 <25", "npm": ">=11 <12" },
+  "engines": {
+    "node": ">=24.24.0 <25",
+    "npm": ">=11 <12"
+  },
   "packageManager": "npm@11.21.3",
-  "workspaces": ["apps/*", "packages/*"],
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
     "dev:public": "npm run dev --workspace @laundrylaunch/public-estimator",
     "dev:offline": "npm run dev --workspace @laundrylaunch/offline-manager",
@@ -20,10 +26,16 @@
     "build:release": "npm run check:release && npm run build:release --workspace @laundrylaunch/public-estimator",
     "verify:release": "node --import tsx scripts/verify-release.ts",
     "verify:bundles": "node scripts/verify-bundles.mjs",
-    "check": "npm run typecheck && npm run lint && npm test && npm run build && npm run verify:bundles"
+    "check": "npm run typecheck && npm run lint && npm test && npm run build && npm run verify:bundles",
+    "test:e2e": "playwright test --config tests/playwright.config.ts",
+    "pack:preview": "node scripts/package-preview.mjs",
+    "check:preview": "node --import tsx scripts/check-preview.ts",
+    "verify:preview": "node --import tsx scripts/verify-preview.ts",
+    "build:preview": "npm run check:preview && npm run build:public && npm run verify:preview"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.1",
     "@types/node": "24.13.2",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",

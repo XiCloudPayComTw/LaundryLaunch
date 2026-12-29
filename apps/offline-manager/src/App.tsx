@@ -1,15 +1,53 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { checkEditor, initialText, maxBytes, stringify, type EditorCheck } from './config-editor.ts';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import type { EstimateConfig } from '@laundrylaunch/estimate-core';
+import {
+  at, checkEditor, compareEditor, formatUnvalidated, initialText, maxBytes, parseWorkspace, stringify,
+  toEditingDraft, updateEditorField, workspaceKey, type EditorCheck, type FieldPath,
+} from './config-editor.ts';
+import {
+  BrandingSection, DecorationSection, EquipmentSection, PricingSection, RegionsSection, RulesSection, SpaceSection,
+} from './manager-fields.tsx';
+import { ManagerTrial } from './ManagerTrial.tsx';
+
+const sections = [
+  ['equipment', '設備'], ['pricing', '工種與計價'], ['regions', '區域'], ['decoration', '裝潢'],
+  ['space', '空間／設施／水塔'], ['branding', '品牌與聯絡'], ['rules', '推薦／稅與取整'],
+  ['validation', '驗證與差異'], ['trial', '內部試算'],
+] as const;
+type Section = typeof sections[number][0];
+
+interface Workspace { current: unknown; baseline: EstimateConfig; notice: string; revision: number }
+
+const emptyConfig = (): EstimateConfig => JSON.parse(initialText()) as EstimateConfig;
+const restore = (): Workspace => {
+  const draft = emptyConfig();
+  try {
+    const restored = parseWorkspace(window.localStorage.getItem(workspaceKey));
+    if (restored?.ok) return { current: restored.config, baseline: restored.config, revision: 0,
+      notice: '已載入先前儲存在這個瀏覽器的設定。請另下載備份。' };
+    return { current: draft, baseline: draft, revision: 0, notice: restored
+      ? '舊的本機設定不相容，已顯示新草稿。原資料尚未覆寫，請用先前 JSON 備份核對後重建。' : '' };
+  } catch {
+    return { current: draft, baseline: draft, revision: 0, notice: '本機儲存無法讀取。可正常使用，請下載 JSON 保留設定。' };
+  }
+};
+
+const FileName = (config: EstimateConfig) => config.configVersion.replace(/[^A-Za-z0-9_.-]/g, '-').slice(0, 64) || 'local';
+const statusText = (value: unknown) => value === 'production' ? '正式候選・唯讀' : value === 'test' ? '僅限測試' : '草稿・待確認';
 
 const App = () => {
-  const [raw, setRaw] = useState(initialText);
+  const [workspace, setWorkspace] = useState<Workspace>(restore);
+  const [section, setSection] = useState<Section>('equipment');
   const [report, setReport] = useState<EditorCheck | null>(null);
-  const [announcement, setAnnouncement] = useState('');
+  const [announcement, setAnnouncement] = useState(workspace.notice);
   const [resetArmed, setResetArmed] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [pasted, setPasted] = useState('');
   const importToken = useRef(0);
   const objectUrls = useRef(new Set<string>());
   const timers = useRef(new Set<number>());
+  const production = at(workspace.current, ['status']) === 'production';
+  const difference = useMemo(() => compareEditor(workspace.baseline, workspace.current), [workspace.baseline, workspace.current]);
 
   useEffect(() => {
     const urlSet = objectUrls.current;
@@ -23,26 +61,44 @@ const App = () => {
     };
   }, []);
 
-  const validate = () => {
-    const result = checkEditor(raw);
-    setReport(result);
-    setAnnouncement('');
-    return result;
-  };
-
-  const changeText = (event: ChangeEvent<HTMLTextAreaElement>) => {
+  const cancelImport = () => {
     importToken.current += 1;
     setImporting(false);
-    setRaw(event.target.value);
+  };
+  const update = (path: FieldPath, value: unknown) => {
+    cancelImport();
+    setResetArmed(false);
     setReport(null);
     setAnnouncement('');
-    setResetArmed(false);
+    setWorkspace(old => {
+      const current = updateEditorField(old.current, path, value);
+      return current === old.current ? old : { ...old, current, revision: old.revision + 1 };
+    });
   };
+  const context = { config: workspace.current, update };
 
+  const validate = (reveal = true) => {
+    const result = checkEditor(formatUnvalidated(workspace.current));
+    setReport(result);
+    setAnnouncement('');
+    if (reveal) setSection('validation');
+    return result;
+  };
+  const replaceWithImport = (result: EditorCheck) => {
+    setReport(result);
+    if (result.ok) {
+      setWorkspace(previous => ({ current: result.config, baseline: result.config, notice: '', revision: previous.revision + 1 }));
+      setAnnouncement('匯入成功。已把此檔作為新的差異比較基準，未上傳或發布。');
+      setPasted('');
+    } else {
+      setSection('validation');
+      setAnnouncement('匯入未通過，原設定未變更。若是舊型號清單，保留備份並從目前 A 方案草稿逐項重核，不能自動換料。');
+    }
+  };
   const importFile = async (event: ChangeEvent<HTMLInputElement>) => {
-    const input = event.currentTarget;
-    const file = input.files?.[0];
-    input.value = '';
+    const field = event.currentTarget;
+    const file = field.files?.[0];
+    field.value = '';
     if (!file) return;
     const token = ++importToken.current;
     setResetArmed(false);
@@ -50,117 +106,185 @@ const App = () => {
     setReport(null);
     if (file.size > maxBytes) {
       setImporting(false);
-      setReport({ ok: false, errors: ['檔案不得超過 512 KiB，原設定未變更。'] });
+      replaceWithImport({ ok: false, errors: ['檔案不得超過 512 KiB。'] });
       return;
     }
     setImporting(true);
     try {
       const contents = await file.text();
-      if (token !== importToken.current) return;
-      const result = checkEditor(contents);
-      setReport(result);
-      if (result.ok) {
-        setRaw(stringify(result.config));
-        setAnnouncement('匯入成功。僅修改目前頁面的設定。');
-      } else {
-        setAnnouncement('匯入未通過，原設定未變更。');
-      }
+      if (token === importToken.current) replaceWithImport(checkEditor(contents));
     } catch {
-      if (token === importToken.current) {
-        setReport({ ok: false, errors: ['無法讀取檔案，原設定未變更。'] });
-      }
+      if (token === importToken.current) replaceWithImport({ ok: false, errors: ['無法讀取檔案。'] });
     } finally {
       if (token === importToken.current) setImporting(false);
     }
   };
 
-  const format = () => {
-    const result = validate();
-    if (!result.ok) return;
-    setRaw(stringify(result.config));
-    setAnnouncement('已格式化設定。');
-  };
-
-  const exportFile = () => {
-    const result = validate();
-    if (!result.ok) return;
-    const version = result.config.configVersion.replace(/[^A-Za-z0-9_.-]/g, '-').slice(0, 64) || 'local';
-    const url = URL.createObjectURL(new Blob([stringify(result.config)], { type: 'application/json;charset=utf-8' }));
-    objectUrls.current.add(url);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `laundrylaunch-${result.config.status}-${version}.json`;
+  const download = (config: EstimateConfig, backup: boolean) => {
     try {
-      document.body.append(link);
-      link.click();
-      setAnnouncement('已觸發本機 JSON 下載，未上傳或發布。');
-    } finally {
-      link.remove();
-      const timer = window.setTimeout(() => {
-        URL.revokeObjectURL(url);
-        objectUrls.current.delete(url);
-        timers.current.delete(timer);
-      }, 1000);
-      timers.current.add(timer);
+      const url = URL.createObjectURL(new Blob([stringify(config)], { type: 'application/json;charset=utf-8' }));
+      objectUrls.current.add(url);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `laundrylaunch-${backup ? 'backup-' : ''}${config.status}-${FileName(config)}.json`;
+      try {
+        document.body.append(link);
+        link.click();
+        setAnnouncement(backup ? '已觸發差異基準備份下載。' : '已觸發本機設定下載，未上傳或發布。');
+      } finally {
+        link.remove();
+        const timer = window.setTimeout(() => {
+          URL.revokeObjectURL(url);
+          objectUrls.current.delete(url);
+          timers.current.delete(timer);
+        }, 1000);
+        timers.current.add(timer);
+      }
+    } catch {
+      setAnnouncement('瀏覽器阻擋下載。請從驗證頁複製已驗證 JSON，另存為檔案。');
+      setSection('validation');
     }
   };
 
+  const exportCurrent = () => {
+    const checked = validate(false);
+    if (checked.ok) download(checked.config, false);
+    else setSection('validation');
+  };
+  const saveLocal = () => {
+    const result = validate(false);
+    if (!result.ok) {
+      setSection('validation');
+      setAnnouncement('有欄位尚未通過驗證，因此未覆寫本機已存設定。');
+      return;
+    }
+    try {
+      window.localStorage.setItem(workspaceKey, stringify(result.config));
+      setAnnouncement('已存到這個瀏覽器。file:// 儲存可能失效，請另備份。');
+    } catch {
+      setAnnouncement('這個瀏覽器允許開啟工具，但無法儲存設定。請下載設定檔備份。');
+    }
+  };
   const reset = () => {
-    if (!resetArmed) return setResetArmed(true);
-    importToken.current += 1;
-    setImporting(false);
-    setRaw(initialText());
+    if (!resetArmed) {
+      setResetArmed(true);
+      return;
+    }
+    cancelImport();
+    const draft = emptyConfig();
+    setWorkspace(previous => ({ current: draft, baseline: draft, notice: '', revision: previous.revision + 1 }));
     setResetArmed(false);
     setReport(null);
-    setAnnouncement('已重設為未填價格的草稿。');
+    setAnnouncement('已重設目前頁面為 A 方案草稿，沒有覆寫之前存在瀏覽器的資料。');
+    setSection('equipment');
+  };
+  const copyForEditing = () => {
+    cancelImport();
+    const result = checkEditor(formatUnvalidated(workspace.current));
+    if (!result.ok) return;
+    setReport(null);
+    setWorkspace(previous => ({ ...previous, current: toEditingDraft(result.config), revision: previous.revision + 1 }));
+    setAnnouncement('已複製為可編輯草稿，發布核准與案例校正未沿用。');
+  };
+
+  const panels = {
+    equipment: <EquipmentSection context={context} />,
+    pricing: <PricingSection context={context} />,
+    regions: <RegionsSection context={context} />,
+    decoration: <DecorationSection context={context} />,
+    space: <SpaceSection context={context} />,
+    branding: <BrandingSection context={context} />,
+    rules: <RulesSection context={context} />,
+    trial: <ManagerTrial config={workspace.current} workspaceRevision={workspace.revision} />,
+    validation: <>
+      <button type="button" className="btn btn-dark" onClick={() => validate()} data-qa="manager-validate-current">驗證目前設定</button>
+      {report?.ok && <details className="manager-card manager-json">
+        <summary>顯示通過驗證的 JSON</summary>
+        <textarea className="form-control" aria-label="已驗證 JSON" readOnly value={stringify(report.config)} rows={8} />
+      </details>}
+      <section className="manager-diff" aria-labelledby="manager-diff-heading" data-qa="manager-diff">
+        <h3 id="manager-diff-heading">與已載入基準的差異</h3>
+        <p>{difference.count ? `有 ${difference.count} 個欄位變動。` : '目前沒有差異。'}</p>
+        {difference.count > 0 && <table className="table manager-table">
+          <thead><tr><th scope="col">欄位</th><th scope="col">基準</th><th scope="col">目前</th></tr></thead>
+          <tbody>{difference.items.map(item => <tr key={item.path}><th scope="row">{item.path}</th><td>{item.before}</td><td>{item.after}</td></tr>)}</tbody>
+        </table>}
+        {difference.count > difference.items.length && <p>其餘欄位請在下載的 JSON 設定比對。</p>}
+      </section>
+      <details className="manager-card manager-json">
+        <summary>貼上 JSON（驗證後才取代目前設定）</summary>
+        <textarea className="form-control" aria-label="貼上 JSON 設定" value={pasted} rows={6} maxLength={maxBytes}
+          onChange={event => setPasted(event.currentTarget.value)} data-qa="manager-json-input" />
+        <button type="button" className="btn btn-outline-secondary" disabled={!pasted.trim()} data-qa="manager-json-import"
+          onClick={() => { cancelImport(); replaceWithImport(checkEditor(pasted)); }}>驗證並匯入</button>
+      </details>
+    </>,
   };
 
   return (
-    <main className="container manager" data-laundrylaunch-offline-editor>
+    <main className="manager" data-laundrylaunch-offline-editor data-qa="offline-manager">
       <header className="manager__headline">
-        <p className="manager__eyebrow">LAUNDRYLAUNCH / OFFLINE</p>
-        <h1>離線設定 JSON 編輯器</h1>
-        <p>讀取、驗證及匯出估價設定。此工具不會連線、上傳或自動發布資料。</p>
+        <p className="manager__eyebrow">LAUNDRYLAUNCH / LOCAL WORKBENCH</p>
+        <h1>離線估價管理工作台</h1>
+        <p>離線設定 JSON 編輯器與資料驗證。只在本機運算，不上傳或發布。</p>
+        <div className="manager-buttons">
+          <span className="manager-pill">{statusText(at(workspace.current, ['status']))}</span>
+          <span className="manager-pill">{String(at(workspace.current, ['configVersion']) ?? '版本待填')}</span>
+          <span className="manager-pill">{difference.count} 欄位編輯</span>
+        </div>
       </header>
-      <section className="manager__panel" aria-labelledby="config-heading">
-        <h2 id="config-heading">設定草稿</h2>
-        <p id="editor-help">草稿中的未知量保留為 <code>null</code>。請勿填入進貨成本、密鑰、客戶資訊或其他未授權公開的資料；公開網站設定可被讀取。</p>
-        <div className="manager__import">
-          <label className="form-label" htmlFor="file-import">匯入並取代目前設定（JSON，最多 512 KiB）</label>
-          <input id="file-import" className="form-control" type="file" accept=".json,application/json" onChange={importFile} />
-        </div>
-        <label className="form-label" htmlFor="config-editor">編輯 JSON</label>
-        <textarea
-          id="config-editor"
-          className="form-control manager__editor"
-          aria-describedby="editor-help"
-          spellCheck={false}
-          autoCapitalize="off"
-          autoComplete="off"
-          value={raw}
-          onChange={changeText}
-        />
-        <div className="manager__toolbar">
-          <button className="btn btn-dark" type="button" disabled={importing} onClick={validate}>驗證設定</button>
-          <button className="btn btn-outline-dark" type="button" disabled={importing} onClick={format}>格式化</button>
-          <button className="btn btn-outline-dark" type="button" disabled={importing} onClick={exportFile}>匯出已驗證 JSON</button>
-          <button className="btn btn-outline-secondary" type="button" onClick={reset}>{resetArmed ? '確定捨棄編輯並重設' : '重設草稿'}</button>
-          {resetArmed && <button className="btn btn-link" type="button" onClick={() => setResetArmed(false)}>取消</button>}
-        </div>
-        <div role="status" aria-live="polite" className="manager__status">
-          {importing && <p>正在本機讀取設定…</p>}
-          {announcement && <p>{announcement}</p>}
-          {report?.ok && <p>資料格式通過：{report.description}、{report.config.configVersion}、{report.config.equipment.length} 款設備。這不代表正式報價或發布已核准。</p>}
-        </div>
-        {report && !report.ok && (
-          <div className="manager__errors" role="alert">
-            <p>驗證未通過（{report.errors.length} 項）。</p>
-            <ul>{report.errors.slice(0, 20).map((message, i) => <li key={`${i}:${message}`}>{message}</li>)}</ul>
-            {report.errors.length > 20 && <p>另有 {report.errors.length - 20} 項，請先修正以上問題再驗證。</p>}
+      <aside className="manager-notice" aria-label="資料安全提醒">
+        <strong>非正式發布工具。</strong> 請勿填入進貨成本、利潤、客戶資料或金鑰。留空表示待確認；不把未知當作 0。
+      </aside>
+      <div className="manager__shell">
+        <nav className="manager__nav" aria-label="工作台區段">
+          {sections.map(([id, label], index) => <button key={id} type="button" className="manager__nav-button"
+            data-qa={`manager-tab-${id}`} aria-current={section === id ? 'true' : undefined} onClick={() => setSection(id)}>
+            <span aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>{label}
+          </button>)}
+        </nav>
+        <div className="manager__main">
+          <div className="manager__actions">
+            <label className="manager__import"><span>匯入設定 JSON</span>
+              <input className="form-control" type="file" accept="application/json,.json" onChange={importFile} data-qa="manager-import" />
+            </label>
+            <div className="manager-buttons">
+              <button type="button" className="btn btn-outline-secondary" onClick={() => validate()} data-qa="manager-validate">驗證與比對</button>
+              <button type="button" className="btn btn-outline-secondary" onClick={saveLocal} data-qa="manager-save">儲存至此瀏覽器</button>
+              <button type="button" className="btn btn-outline-secondary" onClick={() => download(workspace.baseline, true)} data-qa="manager-backup">備份載入基準</button>
+              <button type="button" className="btn btn-dark" onClick={exportCurrent} data-qa="manager-export">匯出目前設定</button>
+            </div>
           </div>
-        )}
-      </section>
-      <footer>本批支援 JSON 基礎管理。正式設定仍須公司審查、案例校正、素材核准及獨立發布檢查。</footer>
+          <div className="manager__status" role="status" aria-live="polite" data-qa="manager-status">
+            {importing && <p>正在本機讀取檔案…</p>}
+            {announcement && <p>{announcement}</p>}
+            {report?.ok && <p>Schema 驗證通過：{report.description}、{report.config.equipment.length} 款設備。這不代表正式發布核准。</p>}
+          </div>
+          {report && !report.ok && <div className="manager__errors" role="alert" data-qa="manager-errors">
+            <strong>驗證未通過（{report.errors.length} 項）</strong>
+            <ul>{report.errors.slice(0, 24).map((error, index) => <li key={index}>{error}</li>)}</ul>
+            {report.errors.length > 24 && <p>先修正以上項目，再重新驗證。</p>}
+          </div>}
+          {production && <div className="manager-notice">
+            <p>此設定通過格式驗證，但正式候選在工作台為唯讀。編輯須另建草稿。</p>
+            <button type="button" className="btn btn-outline-secondary" onClick={copyForEditing} data-qa="manager-edit-copy">複製為編輯草稿</button>
+          </div>}
+          <section className="manager__panel" aria-labelledby="manager-panel-title">
+            <h2 id="manager-panel-title">{sections.find(([id]) => id === section)?.[1]}</h2>
+            {section === 'validation' || section === 'trial' ? panels[section] :
+              <fieldset disabled={production} className="manager__fieldset">{panels[section]}</fieldset>}
+          </section>
+        </div>
+      </div>
+      <footer className="manager__footer">
+        <span>保留 JSON 備份。瀏覽器的本機儲存不保證跨位置或跨裝置可用。</span>
+        <div className="manager-buttons">
+          <button type="button" className="btn btn-outline-secondary btn-sm" data-qa="manager-reset" onClick={reset}>
+            {resetArmed ? '確定重設目前編輯' : '重設為 A 方案草稿'}
+          </button>
+          {resetArmed && <button type="button" className="btn btn-link btn-sm" onClick={() => setResetArmed(false)}>取消</button>}
+        </div>
+      </footer>
     </main>
   );
 };

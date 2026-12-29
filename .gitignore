@@ -11,3 +11,7 @@ coverage/
 # Private offline exports must never be committed to the public repository.
 **/*.private.json
 config/private/
+
+# Local Playwright execution files.
+playwright-report/
+test-results/

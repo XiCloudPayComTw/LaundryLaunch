@@ -43,3 +43,34 @@ jobs:
             printf '%s\n' "$output"
             grep -F 'RELEASE_BLOCKED: 缺少有效的 config/public-release.json' <<< "$output"
           fi
+      - name: Verify nonformal Pages preview safety (never deploy in CI)
+        shell: bash
+        run: |
+          if test -e config/public-release.json || test -L config/public-release.json; then
+            if output="$(npm run check:preview 2>&1)"; then
+              echo '::error::Preview accepted a production-settings path'
+              exit 1
+            fi
+            printf '%s\n' "$output"
+            grep -F 'PREVIEW_BLOCKED:' <<< "$output"
+          else
+            npm run check:preview
+            npm run verify:preview
+          fi
+      - name: Package local preview (no deployment)
+        if: github.event_name == 'pull_request'
+        run: npm run pack:preview
+      - name: Upload draft-only preview artifact
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v6
+        with:
+          name: LaundryLaunch-preview-${{ github.event.pull_request.head.sha }}
+          path: dist/preview-artifact/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Install official Playwright Chromium
+        if: github.event_name == 'pull_request'
+        run: npm exec --no -- playwright install --with-deps --only-shell chromium
+      - name: Run real Chromium browser tests
+        if: github.event_name == 'pull_request'
+        run: npm run test:e2e

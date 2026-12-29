@@ -39,7 +39,7 @@ describe('合成案例：實體台數、坪數、保守空間', () => {
 
   test('相同坪數改成狹長形，最小短邊不足不能通過', () => {
     const config = syntheticConfig()
-    const largest = config.equipment.find((item) => item.id === 'EQ-001')
+    const largest = config.equipment.find((item) => item.id === 'EQ-HCT020')
     assert.ok(largest?.dimensions)
     largest.dimensions.depthMm = 2_670
     const input: EstimateInput = { ...syntheticInput(), areaPing: 20, shape: '1:1', waterTowerLocation: 'outdoor' }
@@ -69,7 +69,7 @@ describe('合成案例：實體台數、坪數、保守空間', () => {
 
   test('相鄰間隙、維修入口與中島端側走道單獨保留', () => {
     const input: EstimateInput = {
-      ...syntheticInput(), equipment: [{ id: 'EQ-001', quantity: 2 }],
+      ...syntheticInput(), equipment: [{ id: 'EQ-HCT020', quantity: 2 }],
       waterTowerLocation: 'outdoor',
     }
     const baseline = requireTest(input, syntheticConfig()).space
@@ -95,12 +95,12 @@ describe('合成案例：實體台數、坪數、保守空間', () => {
 
   test('單排長度不夠時，可用不阻斷中島與維修的雙排；走道再加寬可能無解', () => {
     const config = syntheticConfig()
-    const washer = config.equipment.find(({ id }) => id === 'EQ-001')
+    const washer = config.equipment.find(({ id }) => id === 'EQ-HCT020')
     assert.ok(washer?.dimensions)
     washer.dimensions.widthMm = 1_000
     const input: EstimateInput = {
       ...syntheticInput(), areaPing: 30, shape: '1:1', waterTowerLocation: 'outdoor',
-      equipment: [{ id: 'EQ-001', quantity: 16 }],
+      equipment: [{ id: 'EQ-HCT020', quantity: 16 }],
     }
     const { space } = requireTest(input, config)
     assert.equal(space.layout, 'double')
@@ -123,7 +123,7 @@ describe('合成案例：實體台數、坪數、保守空間', () => {
     const config = syntheticConfig()
     const input = syntheticInput()
     const invalid = [
-      evaluateEstimate({ ...input, areaPing: 20, equipment: [{ id: 'EQ-001', quantity: 40 }] }, config),
+      evaluateEstimate({ ...input, areaPing: 20, equipment: [{ id: 'EQ-HCT020', quantity: 40 }] }, config),
       evaluateEstimate({ ...input, gas: 'natural', naturalGasConnection: 'existing' }, config),
     ]
     for (const result of invalid) {
@@ -167,7 +167,7 @@ describe('合成案例：11 模組、稅、人工區域費與缺值', () => {
     assert.deepEqual(requireTest(input, config).range, { min: 900_000, max: 1_150_000 })
     const electricOnlyInput = {
       ...input,
-      equipment: [{ id: 'EQ-001', quantity: 2 }, { id: 'EQ-007', quantity: 1 }],
+      equipment: [{ id: 'EQ-HCT020', quantity: 2 }, { id: 'EQ-007', quantity: 1 }],
     }
     const nonGas = requireTest(electricOnlyInput, config)
     config.pricing.utilities.gas = workRate(0, 0, 0, 1_000_000)

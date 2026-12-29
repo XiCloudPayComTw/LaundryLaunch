@@ -6,3 +6,9 @@
 - UI：手機 320/375/390/430px、平板、桌機，免橫向溢出；iOS Safari/Android Chrome/桌機，返回維持答案、自動前進只一題、條件題跳過、重新整理及30天過期、新版本重算、儲存失敗降級、SessionStorage 單次開場、reduced motion、卸載清理、按鈕觸控和鍵盤操作、圖片文字對比。
 - Result：PNG 高解析與長清單不裁切，字型/圖片同源、未授權圖不進正式輸出；LINE/電話正式連絡方式確認可用；不含條款可讀；無隱藏個資提交，沒有公開管理路由、沒有私有/測試設定、沒有非必要檔案。
 - 離線：無網路能操作、輸入驗證、備份、匯出/匯入相容性、同條件與公開引擎結果一致。部署：base/hash 路由、重整與直連、JS/CSS/圖片載入、PR 驗證與 main 發布門檻、回滾指南。
+
+## 第二批回歸
+保留前 50 項覆蓋；更新 A 型號／退役 ID、舊設定拒絕及草稿受影響項目重選、共享槽/實體台、欄位與空值、PNG 資料安全、真實 DOM 320/375/390/430px 與桌面、實際 resize/導覽/下載/離線 file:// 匯入儲存、降級及 draft/production 隔離。CI E2E 使用真實瀏覽器，明列未驗證事項；不把 HTTP 或 mock DOM 當成實機驗證。
+
+## 第二批 R1 回歸
+保留原 63 個單元與 11 個 Chromium E2E，新增實際 file:// 同版合法匯入/修改/重設/輸入改動即移除舊試算結果、非法匯入 rollback 及 JSON 現行/基準匯出語義。公版多 viewport 各步、PNG 及無價格、實際 resize；新增 preview guard、正式路徑／歷史拒絕、preview artifact isolation。遠端 CI 需核對同一 PR 最新 head；不得以純單元替代真實 Chromium、不得在 PR branch 部署。

@@ -18,7 +18,7 @@ const regularDraftInput = (): EstimateInput => ({
   naturalGasConnection: null,
   waterTowerLocation: 'indoor',
   decoration: 'B',
-  equipment: [{ id: 'EQ-001', quantity: 2 }, { id: 'EQ-006', quantity: 1 }],
+  equipment: [{ id: 'EQ-HCT020', quantity: 2 }, { id: 'EQ-006', quantity: 1 }],
   mode: 'manual',
 })
 
@@ -56,12 +56,12 @@ describe('版本與發布門檻', () => {
     assert.equal(validateConfig(duplicate).ok, false)
   })
 
-  test('草稿清單只包含使用者指定八款，HST 是單烘而非下洗上烘', () => {
-    const inventory = draftConfig.equipment.map(({ model, kind }) => [model, kind])
+  test('A 草稿僅含使用者指定八款 ID、型號與待核分類，未將 HCT/HSG 當舊機別名', () => {
+    const inventory = draftConfig.equipment.map(({ id, model, kind }) => [id, model, kind])
     assert.deepEqual(inventory, [
-      ['HCG020', 'washer'], ['HCG030', 'washer'], ['HCG040', 'washer'],
-      ['HST030', 'dryer'], ['HST050', 'dryer'], ['HTT30', 'stackDryer'],
-      ['WD6-11', 'washerDryer'], ['WD6-18', 'washerDryer'],
+      ['EQ-HCT020', 'HCT020', 'washer'], ['EQ-HCT030', 'HCT030', 'washer'], ['EQ-HCT040', 'HCT040', 'washer'],
+      ['EQ-HSG030', 'HSG030', 'stackWasherDryer'], ['EQ-HSG050', 'HSG050', 'stackWasherDryer'], ['EQ-006', 'HTT30', 'stackDryer'],
+      ['EQ-007', 'WD6-11', 'washerDryer'], ['EQ-008', 'WD6-18', 'washerDryer'],
     ])
   })
 })
@@ -99,9 +99,9 @@ describe('缺值與空間輸入不出價', () => {
       { ...input, gas: 'pending' as EstimateInput['gas'] },
       { ...input, gas: 'natural', naturalGasConnection: null },
       { ...input, equipment: [{ id: 'NOT-A-MODEL', quantity: 1 }] },
-      { ...input, equipment: [{ id: 'EQ-001', quantity: 0 }] },
-      { ...input, equipment: [{ id: 'EQ-001', quantity: 1.5 }] },
-      { ...input, equipment: [{ id: 'EQ-001', quantity: Number.MAX_SAFE_INTEGER }] },
+      { ...input, equipment: [{ id: 'EQ-HCT020', quantity: 0 }] },
+      { ...input, equipment: [{ id: 'EQ-HCT020', quantity: 1.5 }] },
+      { ...input, equipment: [{ id: 'EQ-HCT020', quantity: Number.MAX_SAFE_INTEGER }] },
     ]
     for (const candidate of invalidInputs) {
       const result = evaluateEstimate(candidate, draftConfig)

@@ -49,7 +49,8 @@ export const SelectQuestion = ({ id, label, items, value, onChoose }: {
 const groupedEquipment: { title: string; kinds: EquipmentKind[] }[] = [
   { title: '商用滾筒洗衣機', kinds: ['washer'] },
   { title: '商用烘衣機', kinds: ['dryer', 'stackDryer'] },
-  { title: '洗脫烘設備', kinds: ['washerDryer', 'stackWasherDryer'] },
+  { title: '下洗上烘設備', kinds: ['stackWasherDryer'] },
+  { title: '洗脫烘一體設備', kinds: ['washerDryer'] },
 ]
 
 const kindLabels: Record<EquipmentKind, string> = {
@@ -86,15 +87,16 @@ export const EquipmentControls = ({ equipment, selection, update, next, blocked,
                 const count = selection.find((line) => line.id === item.id)?.quantity ?? 0
                 const photo = liveConfiguration && item.photoVerified ? localAsset(item.photo) : null
                 return (
-                  <li key={item.id} className="equipment-item">
+                  <li key={item.id} className="equipment-item" data-selected={count > 0 ? 'true' : undefined}>
                     {photo
                       ? <img className="equipment-visual" src={photo} alt={item.brand + ' ' + item.model} loading="lazy" />
-                      : <span className="equipment-visual placeholder-machine" aria-label="未提供正式機型照片">
+                      : <span className="equipment-visual placeholder-machine" role="img" aria-label="無正式機型照片，僅示意圖">
                           <Icon name="machine" size={22} />
+                          <span aria-hidden="true">示意</span>
                         </span>}
                     <div className="equipment-info">
                       <strong>{item.model}</strong>
-                      <span>{item.brand}・{kindLabels[item.kind]}</span>
+                      <span>{item.brand}・{kindLabels[item.kind]}{item.verification === 'verified' ? '' : '（待核）'}</span>
                       <span>{equipmentCapacity(item) ?? '規格待確認'}</span>
                     </div>
                     <div className="quantity-controls" role="group" aria-label={item.model + ' 數量'}>

@@ -1,9 +1,12 @@
 import type { Equipment, EstimateInput, EstimateResult, EquipmentSelection } from '@laundrylaunch/estimate-core'
+import { publicConfig } from '../../../release'
 import { Contact, liveConfiguration } from '../../components/ApprovedAssets'
 import { decorationInfo, gasNames, connectionNames, waterInfo } from './content'
 import { islands } from './areas'
 import type { Step } from './draft'
 import { equipmentCapacity } from './QuestionControls'
+import { PngExport } from './PngExport'
+import { estimatePngModel, estimateScope } from './estimate-png'
 
 interface SummaryProps {
   input: EstimateInput
@@ -47,6 +50,7 @@ export const EstimateResultPanel = ({ input, models, onEdit, result, selection, 
   const manualRegion = islands.has(input.county) || (liveConfiguration && result?.status === 'invalid')
   const state = range ? 'ready' : manualRegion ? 'manual' : 'pending'
   const modelMap = new Map(models.map((model) => [model.id, model]))
+  const png = estimatePngModel(input, models, selection, result, publicConfig)
   return (
     <div className="results">
       <div className="result-hero" data-qa="result-status" data-status={state}>
@@ -97,14 +101,14 @@ export const EstimateResultPanel = ({ input, models, onEdit, result, selection, 
       <section className="scope-grid" aria-label="估價範圍">
         <div>
           <h3>預計包含</h3>
-          <p>洗烘設備、基本運送安裝、裝潢、基本機電與排風、水塔加壓、必要附屬設施及基本招牌。</p>
+          <p>{estimateScope.included}</p>
         </div>
         <div>
           <h3>不包含</h3>
-          <p>拆除清運、外部水電瓦斯申請或增容、消防、租金、法規申請與其他非必要選配。特殊工程現勘後另計。</p>
+          <p>{estimateScope.excluded}</p>
         </div>
       </section>
-      {!liveConfiguration && <p className="muted">正式聯繫與估價圖片功能將於後續確認。</p>}
+      <PngExport model={png} />
       <Contact />
       <button type="button" className="button button-secondary" onClick={onRestart}>重新規劃</button>
     </div>

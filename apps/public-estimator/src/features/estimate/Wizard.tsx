@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { evaluateEstimate } from '@laundrylaunch/estimate-core'
+import { evaluateEstimate, RETIRED_MODEL_IDS } from '@laundrylaunch/estimate-core'
 import type { EquipmentSelection, EstimateInput, EstimateResult, Shape } from '@laundrylaunch/estimate-core'
 import { publicConfig } from '../../../release'
 import { Contact, liveConfiguration } from '../../components/ApprovedAssets'
@@ -9,22 +9,27 @@ import { Icon } from '../../components/Icons'
 import { areaSource, counties, districtsByCounty, isCounty, isDistrict, islands } from './areas'
 import { connectionNames, copy, decorationInfo, gasNames, shapeInfo, stageFor, stages, waterInfo } from './content'
 import {
-  areaChoices, connections, decorations, equipmentTotal, gases, isArea, MAX_EQUIPMENT_UNITS, parseSavedDraft,
+  areaChoices, catalogReviewStep, connections, decorations, equipmentTotal, gases, isArea, MAX_EQUIPMENT_UNITS, parseSavedDraft,
   serializeDraft, shapes, stepComplete, stepsFor, STORAGE_KEY, toEstimateInput, towerLocations,
 } from './draft'
 import type { Answers, SavedDraft, Step } from './draft'
 import { Choice, EquipmentControls, SelectQuestion } from './QuestionControls'
 import { EstimateResultPanel, SelectionSummary } from './Summary'
-import { equipmentPreflight, guardedStep, preflightSignature } from './preflight'
+import { createWizardPreflightCache, guardedStep, preflightSignature } from './preflight'
 import type { WizardPreflight } from './preflight'
 
 const models = publicConfig.equipment
-const enabledIds = new Set(models.filter((item) => item.enabled).map((item) => item.id))
+const retiredIds = new Set<string>(RETIRED_MODEL_IDS)
+const enabledIds = new Set(models.filter((item) => item.enabled && !retiredIds.has(item.id)).map((item) => item.id))
 const transitionMs = 250
 
 type Direction = 'next' | 'back'
 type Flow = { step: Step; answers: Answers; direction: Direction }
 const freshFlow = (): Flow => ({ step: 'county', answers: {}, direction: 'next' })
+
+const CatalogNotice = () => <p className="note storage-note" role="status" data-qa="catalog-migration">
+  設備清單已更新。已移除不再適用的機型，不會自動替換；其他條件和仍適用的台數已保留，請重新確認設備。
+</p>
 
 const readLocal = (): { loaded: SavedDraft | null; inaccessible: boolean; invalidRaw: string | null } => {
   try {
@@ -80,10 +85,12 @@ export const Wizard = () => {
   const { answers, direction } = flow
   const [outsideArea, setOutsideArea] = useState(false)
   const [pendingAccepted, setPendingAccepted] = useState<string | null>(null)
+  const [equipmentReview, setEquipmentReview] = useState(false)
+  const [checkEquipment] = useState(() => createWizardPreflightCache())
   const signature = preflightSignature(answers, publicConfig)
-  const step = useMemo(() => guardedStep(flow.step, answers, publicConfig, pendingAccepted === signature),
-    [flow.step, answers, pendingAccepted, signature])
-  const preflight = useMemo(() => equipmentPreflight(answers, publicConfig), [answers])
+  const step = useMemo(() => guardedStep(catalogReviewStep(flow.step, equipmentReview), answers, publicConfig,
+    pendingAccepted === signature, checkEquipment), [flow.step, equipmentReview, answers, pendingAccepted, signature, checkEquipment])
+  const preflight = useMemo(() => checkEquipment(answers, publicConfig), [answers, checkEquipment])
 
   const [updatedConfig, setUpdatedConfig] = useState(false)
   const [reviewEditing, setReviewEditing] = useState(false)
@@ -118,16 +125,19 @@ export const Wizard = () => {
     heading.current?.focus({ preventScroll: true })
   }, [step, resume])
 
-  const persist = (nextStep: Step, nextAnswers: Answers) => {
+  const persist = (nextStep: Step, nextAnswers: Answers, requireReview = equipmentReview) => {
     if (!nextAnswers.county) return
-    try { localStorage.setItem(STORAGE_KEY, serializeDraft(nextStep, nextAnswers, publicConfig.configVersion)) }
+    try { localStorage.setItem(STORAGE_KEY, serializeDraft(nextStep, nextAnswers, publicConfig.configVersion, Date.now(), requireReview)) }
     catch { setStorageFailed(true) }
   }
 
-  const go = (target: Step, nextAnswers: Answers, nextDirection: Direction = 'next', acceptPending = false) => {
+  const go = (target: Step, nextAnswers: Answers, nextDirection: Direction = 'next', acceptPending = false, confirmCatalog = false) => {
     if (guard.current) return
     const nextSignature = preflightSignature(nextAnswers, publicConfig)
-    const safeStep = guardedStep(target, nextAnswers, publicConfig, acceptPending || pendingAccepted === nextSignature)
+    const safeStep = guardedStep(catalogReviewStep(target, equipmentReview && !confirmCatalog), nextAnswers, publicConfig,
+      acceptPending || pendingAccepted === nextSignature, checkEquipment)
+    const needsReview = equipmentReview && !(confirmCatalog && safeStep === 'decoration')
+    if (needsReview !== equipmentReview) setEquipmentReview(needsReview)
     if (acceptPending && safeStep !== 'equipment') setPendingAccepted(nextSignature)
     guard.current = true
     if (timer.current !== null) window.clearTimeout(timer.current)
@@ -137,14 +147,14 @@ export const Wizard = () => {
     }, transitionMs)
     setOutsideArea(false)
     setFlow({ step: safeStep, answers: nextAnswers, direction: nextDirection })
-    persist(safeStep, nextAnswers)
+    persist(safeStep, nextAnswers, needsReview)
   }
 
   const advance = (nextAnswers = answers, acceptPending = false) => {
     if (!stepComplete(step, nextAnswers)) return
     const active = stepsFor(nextAnswers)
     const next = active[active.indexOf(step) + 1]
-    if (next) go(next, nextAnswers, 'next', acceptPending)
+    if (next) go(next, nextAnswers, 'next', acceptPending, step === 'equipment')
   }
 
   const goBack = () => {
@@ -167,17 +177,20 @@ export const Wizard = () => {
     setUpdatedConfig(false)
     setOutsideArea(false)
     setPendingAccepted(null)
+    setEquipmentReview(false)
     setFlow(freshFlow())
   }
 
   const resumeDraft = () => {
     if (!resume) return
-    const { step: savedStep, answers: savedAnswers, configVersion } = resume
+    const { step: savedStep, answers: savedAnswers, configVersion, equipmentReviewRequired } = resume
     setUpdatedConfig(configVersion !== publicConfig.configVersion)
     setPendingAccepted(null)
-    const safeStep = guardedStep(savedStep, savedAnswers, publicConfig)
+    const needsReview = equipmentReviewRequired === true
+    setEquipmentReview(needsReview)
+    const safeStep = guardedStep(catalogReviewStep(savedStep, needsReview), savedAnswers, publicConfig, false, checkEquipment)
     setFlow({ step: safeStep, answers: savedAnswers, direction: 'next' })
-    persist(safeStep, savedAnswers)
+    persist(safeStep, savedAnswers, needsReview)
     setResume(null)
   }
 
@@ -241,6 +254,7 @@ export const Wizard = () => {
     switch (step) {
       case 'county':
         return <>
+          <p className="note first-floor-guide"><strong>適用一樓店面</strong> · 實際可使用面積 20–100 坪。其他樓層不適用自動估價，超出範圍須人工評估。</p>
           <SelectQuestion id="county" label="縣市" items={counties} value={answers.county} onChoose={chooseCounty} />
           <p className="source-note">行政區資料：<a href={areaSource} target="_blank" rel="noopener noreferrer">內政部國土測繪中心（114 年 3 月版）</a></p>
         </>
@@ -276,8 +290,9 @@ export const Wizard = () => {
             selected={shape === answers.shape} onChoose={() => advance({ ...answers, shape })} />)}
         </div>
       case 'gas':
-        return <div className="choice-grid">
+        return <div className="choice-grid visual-choice-grid">
           {gases.map((gas) => <Choice key={gas} title={gasNames[gas]}
+            icon={<Icon name={gas === 'natural' ? 'flame' : 'tank'} size={30} />}
             detail={gas === 'natural' ? '下一題確認接管狀況。' : '桶裝供應，實際設置方式另與專業人員確認。'}
             selected={gas === answers.gas} onChoose={() => {
               const next = { ...answers, gas }
@@ -293,9 +308,10 @@ export const Wizard = () => {
             onChoose={() => advance({ ...answers, naturalGasConnection: value })} />)}
         </div>
       case 'tower':
-        return <div className="choice-grid">
+        return <div className="choice-grid visual-choice-grid">
           {towerLocations.map((location) => <Choice key={location}
             title={waterInfo[location].name} detail={waterInfo[location].detail}
+            icon={<Icon name="tank" size={30} />}
             selected={location === answers.waterTowerLocation}
             onChoose={() => advance({ ...answers, waterTowerLocation: location })} />)}
         </div>
@@ -326,8 +342,9 @@ export const Wizard = () => {
               </div>
             </div>
       case 'decoration':
-        return <div className="choice-grid">
+        return <div className="choice-grid visual-choice-grid">
           {decorations.map((decoration) => <Choice key={decoration} title={decoration + '｜' + decorationInfo[decoration].name}
+            icon={<span className={'finish-placeholder finish-' + decoration}><Icon name="grid" size={29} /></span>}
             detail={decorationInfo[decoration].detail} selected={decoration === answers.decoration}
             onChoose={() => {
               if (!guard.current) setReviewEditing(false)
@@ -353,6 +370,7 @@ export const Wizard = () => {
         <p className="eyebrow">YOUR LOCAL DRAFT</p>
         <h1 tabIndex={-1} ref={heading}>繼續上次的規劃？</h1>
         <p>僅在這個瀏覽器保存選擇，30 天內可接續，估價會用目前有效設定重新判斷。</p>
+        {resume.equipmentReviewRequired && <CatalogNotice />}
         <div className="button-row">
           <button type="button" className="button button-primary" data-qa="resume-draft" onClick={resumeDraft}>
             繼續上次進度 <Icon name="arrow" />
@@ -373,6 +391,7 @@ export const Wizard = () => {
       </div>
       {storageFailed && <p className="note storage-note" role="status">此瀏覽器無法保存進度；本次仍可使用，關閉或重新整理後可能遺失。</p>}
       {updatedConfig && <p className="note storage-note" role="status">估價設定已更新。您可保留條件，結果會用目前設定重新判斷。</p>}
+      {equipmentReview && <CatalogNotice />}
       <div key={step} className={'wizard-content step-' + direction}>
         <div className="question-heading">
           <p className="eyebrow">{'0' + (stageFor[step] + 1)} / {stages[stageFor[step]]}</p>
@@ -381,7 +400,7 @@ export const Wizard = () => {
           <p>{copy[step][1]}</p>
         </div>
         <section className="question-control" aria-labelledby="question-title">{question()}</section>
-        {reviewEditing && step !== 'confirm' && step !== 'result' && input && (
+        {reviewEditing && !equipmentReview && step !== 'confirm' && step !== 'result' && input && (
           <button type="button" className="text-button review-jump"
             onClick={() => { if (!guard.current) { setReviewEditing(false); go('confirm', answers) } }}>
             保留目前選擇，重新檢查後返回確認

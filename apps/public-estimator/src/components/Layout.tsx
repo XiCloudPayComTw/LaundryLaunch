@@ -3,6 +3,13 @@ import { Link, Outlet, useLocation } from 'react-router-dom'
 import { Brand, liveConfiguration } from './ApprovedAssets'
 import { Icon } from './Icons'
 import { INTRO_KEY } from '../features/estimate/draft'
+import { PREVIEW_DISCLOSURE } from '../features/estimate/content'
+
+const PreviewNotice = () => !liveConfiguration ? (
+  <div className="preview-disclosure" role="note" data-qa="preview-notice">
+    <span className="site-width">{PREVIEW_DISCLOSURE}</span>
+  </div>
+) : null
 
 let introSeenInMemory = false
 const shouldPlayIntro = (): boolean => {
@@ -39,6 +46,7 @@ export const Layout = () => {
         <div className="intro-identity">
           <Brand intro />
           {!liveConfiguration && <span className="micro-label">品牌標誌暫用字樣</span>}
+          <PreviewNotice />
         </div>
         <button ref={skipRef} type="button" data-qa="intro-skip" className="button button-secondary intro-skip"
           onClick={() => setIntro(false)}>
@@ -59,9 +67,10 @@ export const Layout = () => {
           <span className="site-kicker">展店建置規劃</span>
         </div>
       </header>
+      <PreviewNotice />
       <Outlet />
       <footer className="site-footer site-width">
-        <span>{liveConfiguration ? '自助洗衣展店規劃' : 'LaundryLaunch ｜ 開發預覽'}</span>
+        <span>{liveConfiguration ? '自助洗衣展店規劃' : 'LaundryLaunch ｜ 非正式驗收版'}</span>
         <span>僅供初步規劃，非正式報價</span>
       </footer>
     </div>
