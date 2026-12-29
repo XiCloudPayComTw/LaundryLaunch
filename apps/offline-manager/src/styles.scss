@@ -250,6 +250,16 @@ body {
   .form-control, .form-select { padding-inline: .3rem; font-size: .85rem; }
 }
 .manager-diff { margin-block: .9rem; }
+.manager-readiness {
+  margin-block: 1.15rem;
+  &__items {
+    margin: 0 0 .65rem;
+    padding-inline-start: 1.25rem;
+    li { margin-block: .4rem; }
+    span { display: block; color: $muted; font-size: .86rem; }
+  }
+}
+
 .manager-json {
   margin-top: .65rem;
   padding: 0 .55rem .55rem;

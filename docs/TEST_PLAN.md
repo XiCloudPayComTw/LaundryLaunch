@@ -12,3 +12,6 @@
 
 ## 第二批 R1 回歸
 保留原 63 個單元與 11 個 Chromium E2E，新增實際 file:// 同版合法匯入/修改/重設/輸入改動即移除舊試算結果、非法匯入 rollback 及 JSON 現行/基準匯出語義。公版多 viewport 各步、PNG 及無價格、實際 resize；新增 preview guard、正式路徑／歷史拒絕、preview artifact isolation。遠端 CI 需核對同一 PR 最新 head；不得以純單元替代真實 Chromium、不得在 PR branch 部署。
+
+## 第三批回歸
+保留 69 單元及 12 Chromium 測試的全部原驗收內容，更新客製選單定位並追加觸控初始/切題 focus、鍵盤可見 focus/skip link、選單長列表/背景鎖定/外點/Escape/焦點回復/鍵盤控制、選後一次 auto-next、重訪草稿；實際 intro CSS animationend opacity 0、缺事件 fallback/背景恢復、略過/reduced motion。新增離線 11 模組缺口與 0/false 語義、推薦/手動計價回歸；驗證 320/375/390/430/1280、PNG、file://、公開 preview isolation/正式 gate。若可取得官方 Linux WebKit 實際引擎則執行 mobile subset 並如實列結果；不是 iOS/LINE 原生重現，安裝失敗不當 PASS。

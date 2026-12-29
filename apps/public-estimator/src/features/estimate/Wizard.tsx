@@ -6,6 +6,9 @@ import type { EquipmentSelection, EstimateInput, EstimateResult, Shape } from '@
 import { publicConfig } from '../../../release'
 import { Contact, liveConfiguration } from '../../components/ApprovedAssets'
 import { Icon } from '../../components/Icons'
+import { AccessibleSelect } from '../../components/AccessibleSelect'
+import { focusNavigationTarget } from '../../components/focus'
+import { FinishConcept } from './ConceptVisuals'
 import { areaSource, counties, districtsByCounty, isCounty, isDistrict, islands } from './areas'
 import { connectionNames, copy, decorationInfo, gasNames, shapeInfo, stageFor, stages, waterInfo } from './content'
 import {
@@ -22,6 +25,10 @@ const models = publicConfig.equipment
 const retiredIds = new Set<string>(RETIRED_MODEL_IDS)
 const enabledIds = new Set(models.filter((item) => item.enabled && !retiredIds.has(item.id)).map((item) => item.id))
 const transitionMs = 250
+const areaItems = [
+  ...areaChoices.map((area) => ({ value: String(area), label: area + ' 坪' })),
+  { value: 'outside', label: '不在 20–100 坪範圍內／需人工諮詢' },
+]
 
 type Direction = 'next' | 'back'
 type Flow = { step: Step; answers: Answers; direction: Direction }
@@ -122,7 +129,7 @@ export const Wizard = () => {
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0 })
-    heading.current?.focus({ preventScroll: true })
+    focusNavigationTarget(heading.current)
   }, [step, resume])
 
   const persist = (nextStep: Step, nextAnswers: Answers, requireReview = equipmentReview) => {
@@ -236,9 +243,16 @@ export const Wizard = () => {
       : '目前符合初步尺寸及能源檢查，並不等於現場可施工確認。'}</p>
     : <div className="soft-panel preflight-note" data-preflight={preflight.status} role={preflight.status === 'invalid' ? 'alert' : 'status'}>
         <h3>{preflight.status === 'invalid' ? '目前配置無法通過初步檢查' : '配置資料待確認'}</h3>
-        <ul>{preflight.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul>
-        {preflight.suggestions.length > 0 && <ul>{preflight.suggestions.map((suggestion, index) => <li key={index}>{suggestion}</li>)}</ul>}
-        {preflight.status === 'pending' && <p>可以先保留非正式需求，但不代表已配置完成、設備可安裝或有正式估價。</p>}
+        {preflight.status === 'pending' ? <>
+          <p>還不能確認配置或價格，可先保留需求。核對設備尺寸、維修清距、能源及設施資料後，再檢查相容性。</p>
+          {preflight.reasons.length > 0 && <details className="preflight-details">
+            <summary>查看待確認項目（{preflight.reasons.length}）</summary>
+            <ul>{preflight.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul>
+          </details>}
+        </> : <ul>{preflight.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul>}
+        {preflight.status === 'invalid' && preflight.suggestions.length > 0 && (
+          <ul>{preflight.suggestions.map((suggestion, index) => <li key={index}>{suggestion}</li>)}</ul>
+        )}
         {preflight.status === 'invalid' && <>
           <p>請減少或調整機型、增加可用坪數、修改店面比例或工程條件，再重新檢查。</p>
           <div className="button-row">
@@ -268,16 +282,9 @@ export const Wizard = () => {
         </>
       case 'area':
         return <div className="select-question">
-          <label htmlFor="area-ping">實際可使用坪數</label>
-          <div className="select-wrap">
-            <select id="area-ping" className="form-select" value={outsideArea ? 'outside' : answers.areaPing?.toString() ?? ''}
-              onChange={(event) => chooseArea(event.currentTarget.value)} aria-describedby="area-hint">
-              <option value="" disabled>請選擇坪數</option>
-              {areaChoices.map((area) => <option value={area} key={area}>{area} 坪</option>)}
-              <option value="outside">不在 20–100 坪範圍內／需人工諮詢</option>
-            </select>
-            <span className="select-arrow"><Icon name="down" size={17} /></span>
-          </div>
+          <AccessibleSelect id="area-ping" label="實際可使用坪數" items={areaItems}
+            value={outsideArea ? 'outside' : answers.areaPing?.toString()} placeholder="請選擇坪數"
+            describedBy="area-hint" onChoose={chooseArea} />
           <p id="area-hint" className="muted">20–100 坪，每 1 坪一個選項，不必填寫長寬。</p>
           {outsideArea ? <><p className="note" role="status">超出適用範圍須人工諮詢，不提供自動估價。</p><Contact /></>
             : answers.areaPing !== undefined && <button type="button" className="button button-primary"
@@ -318,7 +325,7 @@ export const Wizard = () => {
       case 'mode':
         return <div className="choice-grid">
           <Choice title="智慧推薦一組" detail={liveConfiguration ? '根據選定的條件，先檢查相容性及可用空間。'
-            : '未核實設備與必要設施資料時，不提供假建議。'}
+            : '先記錄推薦需求；設備規格齊全後，才會產生配置建議。'}
             selected={answers.mode === 'recommended'} onChoose={() => advance({ ...answers, mode: 'recommended' })} />
           <Choice title="自行選擇設備" detail="按機型選擇實體台數。尚未確認的資料僅作需求記錄。"
             selected={answers.mode === 'manual'} onChoose={() => advance({ ...answers, mode: 'manual' })} />
@@ -331,7 +338,7 @@ export const Wizard = () => {
           : <div className="soft-panel">
               <h3>智慧推薦需求</h3>
               <p>{liveConfiguration ? '完成風格與需求確認後，再嘗試產生一組符合基本條件的設備建議。'
-                : '目前沒有足夠的已核實規格來推薦配置。您仍可檢視需求摘要，或改為手動登記。'}</p>
+                : '目前缺少已核實的設備與必要設施規格。可先保留推薦需求，或手動登記機型與台數。'}</p>
               {preflightNotice()}
               <div className="button-row">
                 <button type="button" className="button button-primary" disabled={preflight.status === 'invalid'}
@@ -342,9 +349,9 @@ export const Wizard = () => {
               </div>
             </div>
       case 'decoration':
-        return <div className="choice-grid visual-choice-grid">
+        return <div className="choice-grid decor-grid">
           {decorations.map((decoration) => <Choice key={decoration} title={decoration + '｜' + decorationInfo[decoration].name}
-            icon={<span className={'finish-placeholder finish-' + decoration}><Icon name="grid" size={29} /></span>}
+            icon={<FinishConcept scheme={decoration} />}
             detail={decorationInfo[decoration].detail} selected={decoration === answers.decoration}
             onChoose={() => {
               if (!guard.current) setReviewEditing(false)
@@ -354,7 +361,7 @@ export const Wizard = () => {
       case 'confirm':
         return input && <>
           <SelectionSummary input={input} models={models} onEdit={edit} />
-          {(preflight.status === 'pending' || !liveConfiguration) && <p className="note">非正式需求摘要；不顯示正式金額，不代表配置可施工。</p>}
+          {(preflight.status === 'pending' || !liveConfiguration) && <p className="muted">下一頁可匯出需求摘要；設備配置仍須核對。</p>}
           <button type="button" className="button button-primary" onClick={() => advance()}>檢視規劃結果 <Icon name="arrow" /></button>
         </>
       case 'result':
@@ -394,7 +401,6 @@ export const Wizard = () => {
       {equipmentReview && <CatalogNotice />}
       <div key={step} className={'wizard-content step-' + direction}>
         <div className="question-heading">
-          <p className="eyebrow">{'0' + (stageFor[step] + 1)} / {stages[stageFor[step]]}</p>
           <h1 id="question-title" tabIndex={-1} ref={heading}>{(step === 'confirm' || step === 'result') && preflight.status === 'pending'
             ? '非正式需求摘要' : copy[step][0]}</h1>
           <p>{copy[step][1]}</p>

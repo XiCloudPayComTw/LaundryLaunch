@@ -1,0 +1,83 @@
+// Suppress an outline only on a deliberate non-keyboard route/step target,
+// not on any links, buttons, skip links or ordinary interactive focus.
+[data-navigation-focus='quiet'][tabindex='-1']:focus { outline: none; }
+[data-navigation-focus='visible'][tabindex='-1']:focus { outline: 2px solid var(--focus); outline-offset: 3px; }
+
+// data-* specificity isolates the intro lifecycle from the general layout CSS.
+.intro-identity[data-intro-phase='playing'] { animation: ll-intro-identity 1.85s ease-in-out both; }
+.intro-identity[data-intro-phase='settled'] { opacity: 0; animation: none; }
+@keyframes ll-intro-identity {
+  0% { opacity: 0; transform: translateY(8px); }
+  31%, 63% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-2px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .intro-identity[data-intro-phase] { opacity: 0; animation: none; }
+}
+
+.ll-select,
+.ll-select-anchor { width: 100%; min-width: 0; }
+.ll-select { display: grid; gap: .5rem; }
+.ll-select-anchor { position: relative; }
+.ll-select-label { font-size: .88rem; font-weight: 650; }
+.ll-select-trigger {
+  display: flex; align-items: center; justify-content: space-between; gap: .8rem; text-align: left;
+  width: 100%; min-height: 3.2rem; padding: .68rem .9rem;
+  border: 1px solid #becccb; border-radius: .65rem; background: #fff; color: var(--ink);
+  font-weight: 600; overflow-wrap: anywhere;
+}
+.ll-select-trigger span { min-width: 0; }
+.ll-select-trigger span[data-placeholder='true'] { color: var(--subtle); }
+.ll-select-trigger svg { flex: none; color: var(--focus); }
+.ll-select-trigger[aria-expanded='true'] { border-color: var(--focus); }
+.ll-select-trigger[aria-expanded='true'] svg { transform: rotate(180deg); }
+.ll-select-popover {
+  position: absolute; z-index: 6; inset: calc(100% + .35rem) 0 auto;
+  background: #fff; border: 1px solid #ccd6d5; border-radius: .75rem; padding: .25rem;
+  box-shadow: 0 .75rem 2rem #153b4324;
+}
+.ll-select-popover[data-side="above"] { inset: auto 0 calc(100% + .35rem); }
+.ll-select-listbox {
+  position: relative; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+  -webkit-overflow-scrolling: touch; max-height: min(22rem, var(--ll-popup-height, 43vh)); padding: .25rem;
+  scrollbar-width: thin; border-radius: .55rem;
+}
+.ll-select-option {
+  display: flex; align-items: center; justify-content: space-between; gap: .75rem;
+  min-height: 2.85rem; padding: .48rem .72rem; cursor: pointer;
+  color: var(--ink); line-height: 1.4; border: 1px solid transparent; border-radius: .36rem;
+  overflow-wrap: anywhere;
+}
+.ll-select-option > svg { flex: none; color: var(--focus); }
+.ll-select-option[aria-selected='true'] { background: #eff6f4; font-weight: 650; }
+.ll-select-option[data-active='true'] { border-color: #8da9a6; background: #f2f7f6; }
+@media (hover: hover) {
+  .ll-select-trigger:not(:disabled):hover { border-color: var(--focus); }
+  .ll-select-option:hover { background: #eef4f3; }
+}
+
+.ll-select-backdrop {
+  position: fixed; inset: 0; z-index: 100;
+  display: grid; align-items: end; justify-items: stretch;
+  background: #162c3178; overscroll-behavior: contain;
+}
+.ll-select-sheet {
+  display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  max-height: min(85vh, 45rem); max-height: min(85dvh, 45rem);
+  border-radius: 1rem 1rem 0 0; background: #fff;
+  padding: .75rem max(.65rem, env(safe-area-inset-right)) max(.65rem, env(safe-area-inset-bottom))
+    max(.65rem, env(safe-area-inset-left));
+  box-shadow: 0 -.45rem 1.75rem #153b4326;
+}
+.ll-select-sheet-heading {
+  display: flex; align-items: center; justify-content: space-between; gap: .55rem;
+  padding: 0 .25rem .55rem; border-bottom: 1px solid var(--stroke);
+}
+.ll-select-sheet-heading h2 { font-size: 1.12rem; letter-spacing: -.03em; }
+.ll-select-dismiss {
+  display: grid; place-items: center; width: 2.75rem; min-height: 2.75rem; flex: none;
+  background: #f4f8f7; border: 1px solid #d6e0df; border-radius: .55rem;
+}
+.ll-select-sheet .ll-select-listbox { min-height: 0; max-height: none; padding-top: .4rem; }
+.ll-select-sheet .ll-select-listbox:focus-visible { outline-offset: -2px; }
+.ll-select-sheet .ll-select-option { min-height: 3rem; }

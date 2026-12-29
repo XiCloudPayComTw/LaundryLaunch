@@ -32,8 +32,14 @@ export const runEditorTrial = (config: EstimateConfig, input: EstimateInput): Tr
   if (input.mode === 'manual') return { result: evaluateEstimate({ ...site, equipment }, config), messages: [] };
   const recommendation = recommendEquipment(site, config);
   if (!recommendation.equipment || recommendation.status !== 'test') {
-    return { result: null, messages: recommendation.reasons.length
-      ? recommendation.reasons : ['目前沒有已確認的可用推薦組合。'] };
+    return {
+      result: {
+        status: recommendation.status === 'invalid' ? 'invalid' : 'pending',
+        reasons: recommendation.reasons.length ? recommendation.reasons : ['目前沒有已確認的可用推薦組合。'],
+        warnings: [], range: null, counts: null, space: null,
+      },
+      messages: [],
+    };
   }
   const result = evaluateEstimate({ ...site, equipment: recommendation.equipment }, config);
   return { result, messages: recommendation.equipment.map(item =>

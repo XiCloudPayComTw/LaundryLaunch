@@ -202,3 +202,35 @@ test('Chromium file:// 同版本設定匯入即時撤下舊試算；輸入、編
   await expect(result).toHaveAttribute('data-status','pending');
   await expect(result).not.toContainText(/NT\$\s*[\d,]+/u);
 });
+
+test('Chromium file:// 十一計價模組缺口：金額 0／未稅不是缺值，仍未核准發布', async ({ page }) => {
+  await page.context().setOffline(true);
+  await page.goto(managerUrl);
+  await page.locator(qa('manager-tab-validation')).click();
+  const readiness = page.locator(qa('manager-readiness'));
+  await expect(readiness).toBeVisible();
+  await expect(readiness.locator(qa('manager-readiness-count'))).toContainText(/／11/);
+  const equipment = readiness.locator(qa('manager-readiness-equipment'));
+  await equipment.locator('summary').click();
+  const machine = equipment.getByRole('listitem').filter({ has: page.getByText('HCT020', { exact: true }) });
+  await expect(machine).toContainText('設備估價單價（NT$／台）');
+  await expect(machine).toContainText('含稅／未稅口徑');
+  await expect(machine).toContainText('實機規格核對');
+  await equipment.locator(qa('manager-readiness-open-equipment')).click();
+  await expect(page.getByText('每台實體機組的估價端單價。', { exact: false }).first()).toBeVisible();
+  await page.locator(qa('manager-add-equipment[0].price')).click();
+  await page.locator(qa('manager-field-equipment[0].price.amount')).fill('0');
+  await page.locator(qa('manager-field-equipment[0].price.taxIncluded')).selectOption('false');
+  const exported = await captureJson(page, 'manager-export');
+  expect(exported.equipment[0]?.price).toEqual({ amount: 0, taxIncluded: false });
+  expect(exported.equipment[0]?.verification).toBe('pending');
+  expect(exported.status).toBe('draft');
+  expect(exported.release.approved).toBe(false);
+
+  await page.locator(qa('manager-tab-validation')).click();
+  await equipment.locator('summary').click();
+  await expect(machine).not.toContainText('設備估價單價（NT$／台）');
+  await expect(machine).not.toContainText('含稅／未稅口徑');
+  await expect(machine).toContainText('實機規格核對');
+  await expect(readiness.getByText('發布與案例校正（另行核准）', { exact: true })).toBeVisible();
+});
