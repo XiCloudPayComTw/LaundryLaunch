@@ -67,8 +67,9 @@ export const PngExport = ({ model }: { model: ReturnType<typeof estimatePngModel
 
   return (
     <section className="export-panel" aria-labelledby="png-export-title">
-      <h3 id="png-export-title">把規劃帶走</h3>
-      <p>圖片在本機製作，沒有上傳資料。{model.status === 'draft' ? '目前只下載非正式需求摘要，不含價格。' : '含稅價格區間僅供初步評估。'}</p>
+      <p className="eyebrow">SAVE A COPY</p>
+      <h3 id="png-export-title">把這次的規劃帶走</h3>
+      <p>PNG 在此裝置產生，不上傳資料。{model.status === 'draft' ? '摘要不含價格。' : '含稅區間僅供初步評估。'}</p>
       <div className="button-row">
         <button data-qa="download-png" type="button" className="button button-primary" disabled={busy}
           onClick={() => { void download() }}>

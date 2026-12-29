@@ -46,3 +46,10 @@
 - 公版各步、開場、結果和 PNG 顯示「非正式驗收版｜非正式報價／價格待確認」；draft-only preview 不得去除正式門檻或填假價。正式公司規格、品牌、聯繫、價格及案例校正仍需核准。
 - 新獨立 `pages-preview.yml` 只允許 reviewed main exact SHA、明確公開驗收 opt-in 的 workflow_dispatch，與正式 Pages 同 concurrency；查 main 歷史缺正式設定、部署前再查 main 與現有 Pages 是否先前成功的 preview，無法確定即停止。Preview artifact 只含公版 dist；既有本機 pack 與正式 release 隔離，不把離線工具/測試/設定/價格混入線上 artifact。詳細見 [Pages 預覽](PAGES_PREVIEW.md)。
 - 只續接原 GPT-6.2 Sol 架構/離線與部署 xhigh、UI/PNG high、獨立 QA xhigh；核心不重啟，Work/Codex/ImageGen 0。保留前批 63/11 回歸，R1 新增 stale trial、JSON backup/current、各步標示與 PNG、preview guard/artifact 驗證。獨立本機 Chromium 使用已驗證原生 cloud 真實 Chromium 158，不冒稱實體手機；最終該 PR head 的遠端 CI 由原 issue/PR 回報。待技術總監審查後才可依使用者授權合併，Pages setup 若需變動由管理者處理，非本輪部署授權。實際正式客戶報價與正式發布 HOLD。
+
+## 第三批（2026-12-29，手機實測修復與視覺深化）
+- 第二批 R1 已由技術總監合併至 main `522f1b1e38fb31d64da53719f4ccf6800948983e`；[draft-only Pages 部署 run 52471491250](https://github.com/XiCloudPayComTw/LaundryLaunch/actions/runs/52471491250) completed/success，使用者已從 LINE 開啟實體 iPhone 驗收。第三批由同 main 新 feature branch，不重跑舊批。
+- 三項實際回報：首頁 main/問答 heading 青色外框（基線強制程式 focus 路徑且全域 focus-visible）；原生縣市 picker 深灰面板與黑點（黑點確切成因未證實）；開場 CSS 在 100% opacity .18、2 秒 timeout 同時切頁，未完全淡出是實際程式問題。第三批路由與題目定位保留讀屏但區分觸控/鍵盤，客製選單共用縣市/行政區/坪數，手機白色 bottom sheet＋桌面 dropdown，focus/鍵盤/外部取消/背景捲動/長清單及自動前進；開場 animationend＋透明 0 settled frame 再卸載、fallback/skip/reduced motion/背景恢復清理。
+- 公版深化首頁雙入口、探索規劃資訊、問答層級、設備數量卡、三裝潢概念及結果/PNG，無實品素材授權前只使用非實品的原創 CSS/SVG 意象。維持明確驗收/價格待確認字樣、正式 CTA 需核准。正式品牌、產品照片與案例不造假、不從別店資料代替。
+- A 八款不變，實品訂購版本、尺寸/容量/清距/能源、11 模組費用和區域/稅、必要設施與水塔、三裝潢費用及案例校正均未核准。缺項導致 draft 預期 pending 而非已驗證錯誤；正式計價 gate 不放寬。新增離線資料就緒缺口清單、金額/每台/每案/每坪口徑和含稅標記、包價拆項避免重複、試算檢視；保留有效匯入/匯出/備份及 R1 stale result identity 防護。公開 bundle 不含合成價格、離線工具或正式設定。
+- 四位 Dot 原生指定 GPT-6.2 Sol 架構/核心/QA Extra High、前端 High；未使用 ImageGen、ChatGPT Work/Codex/外部 AI API。實際測試與限制見 [第三批 QA](BATCH_003_QA.md)；CI 真實引擎與使用者實體 iPhone/LINE 驗收分開，Linux WebKit 模擬不是實體裝置。新 PR 待技術總監複審與合併，另依 reviewed main 人工 opt-in 更新既有 Pages；執行代理未部署。正式報價仍 HOLD。

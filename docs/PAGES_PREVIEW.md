@@ -26,3 +26,6 @@
 - 一旦公司正式設定、素材、價格、各項驗證與實地案例核定，透過原本嚴格正式發布門檻 `pages.yml` / `check:release` / `verify:release` 流程。未核准正式資料不能用草稿通過正式 gate。正式設定出現後，不再允許 preview；即使未來移除設定，也不自動恢復草稿，以免覆蓋正式營運版。
 
 參考：[GitHub 官方自訂 Pages 工作流程](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)、[官方 Pages REST API](https://docs.github.com/en/rest/pages/pages)、[官方 Actions run REST API](https://docs.github.com/en/rest/actions/workflow-runs)。
+
+## 2026-12-29 已部署基線
+技術總監已合併第二批 R1 並完成一次人工 opt-in 的 draft-only preview： [run 52471491250](https://github.com/XiCloudPayComTw/LaundryLaunch/actions/runs/52471491250) 為 workflow_dispatch completed/success，head 522f1b1e38fb31d64da53719f4ccf6800948983e。使用者以實體 iPhone 驗收回報三項互動問題。第三批只提交新 PR；既有網址仍為先前版本，待審查、合併、依同一安全 gate 明確運行新 reviewed main 之 preview 后才更新。未變更正式工作流、GitHub Pages 設定、費用及權限。不能以本機或 PR CI 通過宣稱現有線上網址已更新。

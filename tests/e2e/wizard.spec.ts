@@ -34,10 +34,22 @@ const start = async (page: Page) => {
   await page.locator(qa('start-estimate')).click();
   await ready(page, 'county');
 };
+const combobox = (page: Page, label: string) => page.getByRole('combobox', { name: label, exact: true, includeHidden: true });
+const openOptions = async (page: Page, label: string) => {
+  const control = combobox(page, label);
+  if (await control.getAttribute('aria-expanded') !== 'true') await control.click();
+  await expect(control).toHaveAttribute('aria-expanded', 'true');
+  const list = page.getByRole('listbox', { name: new RegExp('^(選擇)?' + label + '$', 'u') });
+  await expect(list).toBeVisible();
+  return list;
+};
+const selectChoice = async (page: Page, label: string, choice: string) => {
+  await (await openOptions(page, label)).getByRole('option', { name: choice, exact: true }).click();
+};
 const chooseLocation = async (page: Page) => {
-  await step(page, 'county').getByRole('combobox', { name: '縣市', exact: true }).selectOption('臺中市');
+  await selectChoice(page, '縣市', '臺中市');
   await ready(page, 'district');
-  await step(page, 'district').getByRole('combobox', { name: '鄉鎮市區', exact: true }).selectOption('西屯區');
+  await selectChoice(page, '鄉鎮市區', '西屯區');
   await ready(page, 'area');
 };
 const noOverflow = async (page: Page) => {
@@ -64,20 +76,25 @@ for (const width of [320, 375, 390, 430, 1280]) {
     await start(page);
     await expect(step(page, 'county')).toContainText(/一樓/);
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCSS('outline-style', 'none');
     await noOverflow(page);
     await chooseLocation(page);
-    const area = step(page, 'area').getByRole('combobox', { name: '實際可使用坪數', exact: true });
-    await expect(area.locator('option[value="20"]')).toHaveText('20 坪');
-    await expect(area.locator('option[value="100"]')).toHaveText('100 坪');
+    const area = combobox(page, '實際可使用坪數');
+    const areaList = await openOptions(page, '實際可使用坪數');
+    await expect(areaList.getByRole('option', { name: '20 坪', exact: true })).toHaveText('20 坪');
+    await expect(areaList.getByRole('option', { name: '100 坪', exact: true })).toHaveText('100 坪');
     if (width === 320) {
-      await area.selectOption('outside');
+      await selectChoice(page, '實際可使用坪數', '不在 20–100 坪範圍內／需人工諮詢');
       await expect(step(page, 'area')).toContainText(/超出適用範圍/);
+      await expect((await openOptions(page, '實際可使用坪數')).getByRole('option', {
+        name: '不在 20–100 坪範圍內／需人工諮詢', exact: true,
+      })).toHaveAttribute('aria-selected', 'true');
     }
-    await area.selectOption('32');
+    await selectChoice(page, '實際可使用坪數', '32 坪');
     await ready(page, 'shape');
     await page.locator(qa('wizard-back')).click();
     await ready(page, 'area');
-    await expect(area).toHaveValue('32');
+    await expect(area).toContainText('32 坪');
     await pick(page, /^沿用 32 坪$/, 'shape');
     if (width === 1280) {
       const shape = page.getByRole('button', { name: /^略長方形/ });
@@ -182,7 +199,7 @@ for (const width of [320, 375, 390, 430, 1280]) {
 test('動畫、快速切題及推薦模式不沿用手選；自然瓦斯接管題保留', async ({ page }) => {
   await start(page);
   await chooseLocation(page);
-  await step(page, 'area').getByRole('combobox', { name: '實際可使用坪數', exact: true }).selectOption('20');
+  await selectChoice(page, '實際可使用坪數', '20 坪');
   await ready(page, 'shape');
   // 同一事件循環重送兩次，仍只前進一題且不覆寫已選形狀。
   await page.getByRole('button', { name: /^接近方形/ }).evaluate((el) => {
@@ -243,9 +260,12 @@ test('Intro 真實動畫開場可略過、頁面重整後不重播；偏好減�
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.clock.install();
   await page.goto('./');
-  await expect(page.locator(qa('intro-skip'))).toBeFocused();
+  await expect(page.locator(qa('intro-skip'))).toBeVisible();
+  await expect(page.locator(qa('intro-skip'))).not.toBeFocused();
   await previewNotice(page);
-  await page.locator(qa('intro-skip')).press('Enter');
+  await page.keyboard.press('Tab');
+  await expect(page.locator(qa('intro-skip'))).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(page.locator(qa('start-estimate'))).toBeVisible();
   await page.reload();
   await expect(page.locator(qa('intro-skip'))).toHaveCount(0);

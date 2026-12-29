@@ -8,6 +8,7 @@ import {
   BrandingSection, DecorationSection, EquipmentSection, PricingSection, RegionsSection, RulesSection, SpaceSection,
 } from './manager-fields.tsx';
 import { ManagerTrial } from './ManagerTrial.tsx';
+import { ManagerReadiness } from './ManagerReadiness.tsx';
 
 const sections = [
   ['equipment', '設備'], ['pricing', '工種與計價'], ['regions', '區域'], ['decoration', '裝潢'],
@@ -202,6 +203,7 @@ const App = () => {
         <summary>顯示通過驗證的 JSON</summary>
         <textarea className="form-control" aria-label="已驗證 JSON" readOnly value={stringify(report.config)} rows={8} />
       </details>}
+      <ManagerReadiness config={workspace.current} goTo={setSection} />
       <section className="manager-diff" aria-labelledby="manager-diff-heading" data-qa="manager-diff">
         <h3 id="manager-diff-heading">與已載入基準的差異</h3>
         <p>{difference.count ? `有 ${difference.count} 個欄位變動。` : '目前沒有差異。'}</p>

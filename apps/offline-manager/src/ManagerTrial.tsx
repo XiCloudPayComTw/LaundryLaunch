@@ -11,6 +11,7 @@ const initialConditions = {
   areaPing: 20,
   shape: '1:1' as Shape,
   gas: 'lpg' as Gas,
+  naturalGasConnection: 'unknown' as NonNullable<EstimateInput['naturalGasConnection']>,
   waterTowerLocation: 'indoor' as WaterTowerLocation,
   decoration: 'A' as Decoration,
   mode: 'manual' as EstimateInput['mode'],
@@ -27,7 +28,7 @@ export const ManagerTrial = ({ config, workspaceRevision }: { config: unknown; w
   const regions = checked.ok ? checked.config.region : [];
   const county = regions.some(region => region.county === conditions.county) ? conditions.county : regions[0]?.county ?? '';
   const input: EstimateInput = {
-    ...conditions, county, naturalGasConnection: conditions.gas === 'natural' ? 'unknown' : null,
+    ...conditions, county, naturalGasConnection: conditions.gas === 'natural' ? conditions.naturalGasConnection : null,
     equipment: conditions.mode === 'recommended' ? [] : models.flatMap(model =>
       counts[model.id] > 0 ? [{ id: model.id, quantity: counts[model.id] }] : []),
   };
@@ -36,7 +37,10 @@ export const ManagerTrial = ({ config, workspaceRevision }: { config: unknown; w
   const trial = snapshot && trialScopeMatches(snapshot.scope, scope) ? snapshot.run : null;
 
   const set = <K extends keyof TrialConditions>(key: K, value: TrialConditions[K]) => {
-    setConditions(previous => ({ ...previous, [key]: value }));
+    setConditions(previous => ({
+      ...previous, [key]: value,
+      ...(key === 'gas' && previous.gas !== value ? { naturalGasConnection: 'unknown' } : {}),
+    }));
     setInputRevision(previous => previous + 1);
   };
 
@@ -52,7 +56,7 @@ export const ManagerTrial = ({ config, workspaceRevision }: { config: unknown; w
   const testRange = checked.ok && checked.config.status === 'test' && trial?.result?.status === 'test'
     ? trial.result.range : null;
   return <>
-    <p className="manager-help">使用共用估價引擎，在此裝置試算假設條件。草稿只顯示待確認或不相容；只有明標「僅限測試」且資料完整才可顯示測試金額。請勿使用客戶資料。</p>
+    <p className="manager-help">使用共用估價引擎，在此裝置試算假設條件。待確認表示缺資料；條件未通過表示已知有衝突。草稿不出金額，只有明標「僅限測試」且本次所需資料完整才可顯示測試區間。請勿使用客戶資料。</p>
     <form onSubmit={run} className="manager-trial">
       <div className="manager-fields">
         <label className="manager-field">
@@ -77,9 +81,16 @@ export const ManagerTrial = ({ config, workspaceRevision }: { config: unknown; w
         <label className="manager-field">
           <span>試算能源</span>
           <select className="form-select" value={conditions.gas} onChange={event => set('gas', event.currentTarget.value as Gas)}>
-            <option value="lpg">桶裝瓦斯</option><option value="natural">天然氣（接管待查）</option>
+            <option value="lpg">桶裝瓦斯</option><option value="natural">天然氣</option>
           </select>
         </label>
+        {conditions.gas === 'natural' && <label className="manager-field">
+          <span>天然氣接管現況</span>
+          <select className="form-select" value={conditions.naturalGasConnection} data-qa="manager-trial-gas-connection"
+            onChange={event => set('naturalGasConnection', event.currentTarget.value as TrialConditions['naturalGasConnection'])}>
+            <option value="unknown">待確認</option><option value="existing">已有接管</option><option value="unconnected">尚未接管</option>
+          </select>
+        </label>}
         <label className="manager-field">
           <span>水塔位置</span>
           <select className="form-select" value={conditions.waterTowerLocation}
@@ -122,9 +133,14 @@ export const ManagerTrial = ({ config, workspaceRevision }: { config: unknown; w
       <strong>{trial.result ? copy[trial.result.status] : '試算未出價'}</strong>
       {testRange && <p><strong>NT$ {formatTwd.format(testRange.min)} 至 {formatTwd.format(testRange.max)}</strong>（測試，不是正式報價）</p>}
       {!testRange && <p>不提供正式估價。此處不認定店面可施工。</p>}
+      {trial.result?.counts && <p>本次設備：{trial.result.counts.physical} 台實體機組，洗槽 {trial.result.counts.washers}、烘槽 {trial.result.counts.dryers}、洗烘共用槽 {trial.result.counts.shared}。</p>}
       {(trial.messages.length > 0 || trial.result?.reasons.length) && <ul>
         {[...trial.messages, ...(trial.result?.reasons ?? [])].slice(0, 24).map((reason, index) => <li key={index}>{reason}</li>)}
       </ul>}
+      {!!trial.result?.warnings.length && <details>
+        <summary>試算限制及現勘提醒</summary>
+        <ul>{trial.result.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
+      </details>}
     </div>}
   </>;
 };

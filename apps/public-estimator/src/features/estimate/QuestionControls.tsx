@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import type { Equipment, EquipmentKind, EquipmentSelection } from '@laundrylaunch/estimate-core'
 import { Icon } from '../../components/Icons'
+import { AccessibleSelect } from '../../components/AccessibleSelect'
+import { EquipmentConcept } from './ConceptVisuals'
 import { liveConfiguration, localAsset } from '../../components/ApprovedAssets'
 import { equipmentTotal, MAX_EQUIPMENT_UNITS } from './draft'
 
@@ -30,14 +32,7 @@ export const SelectQuestion = ({ id, label, items, value, onChoose }: {
   onChoose: (choice: string) => void
 }) => (
   <div className="select-question">
-    <label htmlFor={id}>{label}</label>
-    <div className="select-wrap">
-      <select id={id} className="form-select" value={value ?? ''} onChange={(event) => onChoose(event.currentTarget.value)}>
-        <option value="" disabled>請選擇{label}</option>
-        {items.map((item) => <option value={item} key={item}>{item}</option>)}
-      </select>
-      <span className="select-arrow"><Icon name="down" size={17} /></span>
-    </div>
+    <AccessibleSelect id={id} label={label} items={items} value={value} onChoose={onChoose} />
     {value && items.includes(value) && (
       <button type="button" className="button button-primary" onClick={() => onChoose(value)}>
         沿用{value} <Icon name="arrow" size={18} />
@@ -90,14 +85,11 @@ export const EquipmentControls = ({ equipment, selection, update, next, blocked,
                   <li key={item.id} className="equipment-item" data-selected={count > 0 ? 'true' : undefined}>
                     {photo
                       ? <img className="equipment-visual" src={photo} alt={item.brand + ' ' + item.model} loading="lazy" />
-                      : <span className="equipment-visual placeholder-machine" role="img" aria-label="無正式機型照片，僅示意圖">
-                          <Icon name="machine" size={22} />
-                          <span aria-hidden="true">示意</span>
-                        </span>}
+                      : <EquipmentConcept kind={item.kind} />}
                     <div className="equipment-info">
                       <strong>{item.model}</strong>
                       <span>{item.brand}・{kindLabels[item.kind]}{item.verification === 'verified' ? '' : '（待核）'}</span>
-                      <span>{equipmentCapacity(item) ?? '規格待確認'}</span>
+                      <span className="equipment-spec">{equipmentCapacity(item) ?? '規格待確認'}</span>
                     </div>
                     <div className="quantity-controls" role="group" aria-label={item.model + ' 數量'}>
                       <button type="button" aria-label={'減少 ' + item.model} onClick={() => update(item.id, -1)}

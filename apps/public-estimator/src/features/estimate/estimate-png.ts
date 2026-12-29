@@ -185,12 +185,14 @@ export const renderEstimatePng = async (model: PngModel, base: string, signal?: 
       paint.push((c) => c.drawImage(logo, padding, top))
       y += logo.height + 22
     }
-    text(model.brand ?? 'LaundryLaunch', 32, '#424242', 650)
+    text(model.brand ?? 'LaundryLaunch', 32, '#26343a', 670)
     text('自助洗衣展店規劃 ｜ ' + model.date, 29, '#555555')
     y += 28
     const panelTop = y
     const insertAt = paint.length
     y += 41
+    box(padding + 42, y, 44, 4, '#99c8bf')
+    y += 18
     if (model.previewLabel) text(model.previewLabel, 29, '#ffffff', 650, padding + 42, width - 84)
     text(model.title, 34, '#e5e5e5', 550, padding + 42, width - 84)
     text(model.amount ?? '價格待確認', model.amount ? 52 : 64, '#ffffff', 730, padding + 42, width - 84)
@@ -198,14 +200,14 @@ export const renderEstimatePng = async (model: PngModel, base: string, signal?: 
     y += 35
     const panelHeight = y - panelTop
     paint.splice(insertAt, 0, (c) => {
-      c.fillStyle = '#171717'; c.beginPath(); c.roundRect(padding, panelTop, width, panelHeight, 22); c.fill()
+      c.fillStyle = '#202b30'; c.beginPath(); c.roundRect(padding, panelTop, width, panelHeight, 22); c.fill()
     })
     y += 52
 
     model.sections.forEach((section, index) => {
-      box(padding, y, width, 2, '#e0e0e0')
+      box(padding, y, width, 2, '#dbe3e2')
       y += 28
-      text(String(index + 1).padStart(2, '0') + '   ' + section.title, 33, '#171717', 690)
+      text(String(index + 1).padStart(2, '0') + '   ' + section.title, 33, '#26343a', 690)
       y += 9
       for (const line of section.lines) text(line, 35, '#424242', 450)
       y += 30

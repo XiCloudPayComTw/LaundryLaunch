@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { at, blankNumber, formatPath, type FieldPath } from './config-editor.ts';
+import { fixtureNames, utilityNames } from './manager-readiness.ts';
+import type { FixtureKind } from '@laundrylaunch/estimate-core';
 
 type Choice = readonly [value: string, label: string];
 export type ChangeField = (path: FieldPath, value: unknown) => void;
@@ -11,11 +13,6 @@ export const eqKindText = {
 };
 const kindChoices: Choice[] = Object.entries(eqKindText);
 const verificationChoices: Choice[] = [['pending', '待核'], ['verified', '已核對規格']];
-const utilityNames = { electricity: '電力', water: '給水', drainage: '排水', exhaust: '排風', gas: '瓦斯' };
-const fixtureNames: Record<string, string> = {
-  table: '摺衣桌', basketStorage: '洗衣籃收納', cameras: '監視系統', kiosk: '兌幣／儲值設備',
-  mobilePayment: '行動支付（無實體占位）', detergent: '洗滌用品設備',
-};
 const weightNames = {
   balance: '洗烘平衡', diversity: '機型多樣', service: '服務量', utilization: '空間使用',
   cost: '成本', utilities: '機電簡潔',
@@ -51,7 +48,7 @@ const Field = ({
   const current = at(context.config, path);
   const shown = current === null || current === undefined ? '' : String(current);
   if (type === 'read') return <div className="manager-field"><span>{label}</span><strong>{shown || '待確認'}</strong></div>;
-  const choices = type === 'boolean' ? [['true', '是'], ['false', '否']] : values;
+  const choices = type === 'boolean' ? values ?? [['true', '是'], ['false', '否']] : values;
   const attrs = { id: name, 'data-qa': `manager-field-${name}`, 'aria-describedby': hint ? `${name}-hint` : undefined };
   return <label htmlFor={name} className="manager-field">
     <span>{label}</span>
@@ -86,13 +83,14 @@ const num = (context: FieldContext, path: FieldPath, label: string, nullable = t
 const bool = (context: FieldContext, path: FieldPath, label: string, nullable = false) =>
   fieldFor(context, path, label, { type: 'boolean', nullable });
 
-const OptionalGroup = ({ context, path, label, empty, children }: {
-  context: FieldContext; path: FieldPath; label: string; empty: Record<string, unknown>; children: ReactNode;
+const OptionalGroup = ({ context, path, label, empty, hint, children }: {
+  context: FieldContext; path: FieldPath; label: string; empty: Record<string, unknown>; hint?: string; children: ReactNode;
 }) => {
   const existing = at(context.config, path) !== null;
   const qa = formatPath(path);
   return <fieldset className="manager-group">
     <legend>{label}</legend>
+    {hint && <p className="manager-help">{hint}</p>}
     {existing
       ? <>{children}<button type="button" className="btn btn-outline-secondary btn-sm" data-qa={`manager-clear-${qa}`}
           onClick={() => context.update(path, null)}>清除，設回待確認</button></>
@@ -101,10 +99,18 @@ const OptionalGroup = ({ context, path, label, empty, children }: {
   </fieldset>;
 };
 
-const Price = ({ context, path, label = '估價價格' }: { context: FieldContext; path: FieldPath; label?: string }) =>
-  <OptionalGroup context={context} path={path} label={label} empty={moneyBlank}>
-    {area(<>{num(context, [...path, 'amount'], '整數金額（NT$）')}{bool(context, [...path, 'taxIncluded'], '已含稅', true)}</>)}
-  </OptionalGroup>;
+const taxBasis = (context: FieldContext, path: FieldPath) =>
+  fieldFor(context, path, '含稅口徑', {
+    type: 'boolean', nullable: true, values: [['true', '含稅金額'], ['false', '未稅金額']],
+    hint: '未稅金額依核定稅率加稅；已含稅不再加。',
+  });
+
+const Price = ({ context, path, label, unit, hint }: {
+  context: FieldContext; path: FieldPath; label: string; unit: '台' | '案' | '組' | '件或套'; hint?: string;
+}) => <OptionalGroup context={context} path={path} label={label} empty={moneyBlank} hint={hint}>
+  {area(<>{num(context, [...path, 'amount'], `金額（NT$／${unit}）`, true, 0, 1, 100_000_000)}
+    {taxBasis(context, [...path, 'taxIncluded'])}</>)}
+</OptionalGroup>;
 
 const Dimension = ({ context, path, height = false, label }: {
   context: FieldContext; path: FieldPath; height?: boolean; label: string;
@@ -118,17 +124,24 @@ const Dimension = ({ context, path, height = false, label }: {
 const Rate = ({ context, path, label }: { context: FieldContext; path: FieldPath; label: string }) => {
   const perUnit = path[0] !== 'decoration';
   const perPing = path[1] !== 'transport';
-  return <OptionalGroup context={context} path={path} label={label}
+  const scope = !perPing ? '每案基本出車＋每實體台費，不按坪數。已包含於其他核定費目者不要重複計價。'
+    : !perUnit ? '每案基本費＋每實坪增量，不按設備台數；只列此方案的裝潢範圍。'
+      : '只有需要此工種才按基本費、適用實體台數與實坪計費。不按洗烘槽數。';
+  return <OptionalGroup context={context} path={path} label={label} hint={scope}
       empty={{ ...workRateBlank, ...(!perUnit ? { perUnit: 0 } : {}), ...(!perPing ? { perPing: 0 } : {}) }}>
     {area(<>
-      {num(context, [...path, 'basic'], '基本費（NT$）')}
-      {perUnit ? num(context, [...path, 'perUnit'], '每實體設備台數增量（NT$）')
+      {num(context, [...path, 'basic'], '基本費（NT$／案）')}
+      {perUnit ? num(context, [...path, 'perUnit'], '適用實體台數增量（NT$／台）')
         : fieldFor(context, [...path, 'perUnit'], '不按設備計價', { type: 'read' })}
-      {perPing ? num(context, [...path, 'perPing'], '每實坪增量（NT$）')
+      {perPing ? num(context, [...path, 'perPing'], '實際可用面積增量（NT$／坪）')
         : fieldFor(context, [...path, 'perPing'], '不按坪數計價', { type: 'read' })}
-      {num(context, [...path, 'minimum'], '最低費用（NT$）')}
-      {num(context, [...path, 'regionalShare'], '人工／運輸區域適用比（0–1）', true, 0, 'any', 1)}
-      {bool(context, [...path, 'taxIncluded'], '已含稅', true)}
+      {fieldFor(context, [...path, 'minimum'], '最低費用（NT$／案）', {
+        type: 'number', min: 0, step: 1, nullable: true, hint: '適用時至少收此金額，不是另外加一筆。',
+      })}
+      {fieldFor(context, [...path, 'regionalShare'], '人工／運輸區域適用比（0–1）', {
+        type: 'number', min: 0, max: 1, step: 'any', nullable: true, hint: '只填適用區域係數的成本占比，不填縣市係數本身。',
+      })}
+      {taxBasis(context, [...path, 'taxIncluded'])}
     </>)}
   </OptionalGroup>;
 };
@@ -188,7 +201,8 @@ export const EquipmentSection = ({ context }: { context: FieldContext }) => <>
           </>)}
           <Dimension context={context} path={[...path, 'dimensions']} height label="本地完整版本設備尺寸" />
           <GasTypes context={context} path={[...path, 'gasTypes']} />
-          <Price context={context} path={[...path, 'price']} label="估價端設備價格（不是進貨成本）" />
+          <Price context={context} path={[...path, 'price']} label="估價端設備單價（非進貨成本）" unit="台"
+            hint="每台實體機組的估價端單價。單價不含另計的運送與基本安裝；若供應商只給包價，先確認拆分口徑，不自行猜扣或重複計價。" />
         </div>
       </details>;
     })}
@@ -196,10 +210,11 @@ export const EquipmentSection = ({ context }: { context: FieldContext }) => <>
 </>;
 
 export const PricingSection = ({ context }: { context: FieldContext }) => <>
-  <p className="manager-help">各項只按引擎適用範圍計算。可確認不收費時才填 0；不確定就保留待確認。</p>
+  <p className="manager-help">先確認每筆費用歸屬及含稅口徑。設備單價、運送與基本安裝、水塔整組、必要設施與機電不要重複計價。未知留空；核對確定不另收的欄位才填 0。</p>
   <Rate context={context} path={['pricing', 'transport']} label="運送及基本安裝" />
   {Object.entries(utilityNames).map(([key, label]) => <Rate key={key} context={context} path={['pricing', 'utilities', key]} label={label} />)}
-  <Price context={context} path={['pricing', 'signage']} label="基本招牌及品牌視覺" />
+  <Price context={context} path={['pricing', 'signage']} label="基本招牌及品牌視覺" unit="案"
+    hint="三種裝潢方案共用同一筆預算；不另列設計管理費。" />
 </>;
 
 export const RegionsSection = ({ context }: { context: FieldContext }) => <>
@@ -229,11 +244,12 @@ export const SpaceSection = ({ context }: { context: FieldContext }) => <>
     const kind = str(at(fixture, ['kind']));
     const path = ['fixtures', index] as const;
     return <details key={kind} className="manager-card">
-      <summary>{fixtureNames[kind] ?? kind}</summary>
+      <summary>{fixtureNames[kind as FixtureKind] ?? kind}</summary>
       <div className="manager-card__body">
-        {area(num(context, [...path, 'quantity'], '數量', true, 1))}
+        {area(num(context, [...path, 'quantity'], '計價數量（件或套）', true, 1))}
         {kind !== 'mobilePayment' && <Dimension context={context} path={[...path, 'footprint']} label="占位" />}
-        <Price context={context} path={[...path, 'price']} />
+        <Price context={context} path={[...path, 'price']} label="必要附屬設施單價" unit="件或套"
+          hint="每件或每套價格，會乘上數量。若欄位已包含在裝潢或其他費目，不重列。" />
       </div>
     </details>;
   })}</div>
@@ -245,7 +261,8 @@ export const SpaceSection = ({ context }: { context: FieldContext }) => <>
       <summary>{tier === 'multi' ? '多組｜選填，未知走人工評估' : `${tier} L`}</summary>
       <div className="manager-card__body">
         <Dimension context={context} path={[...path, 'footprint']} label="預留占位（含清距及配件）" />
-        <Price context={context} path={[...path, 'price']} />
+        <Price context={context} path={[...path, 'price']} label="水塔及加壓整組價" unit="組"
+          hint="含核定基本配件與安裝，一個級距計一組；多組方案請填整體費用，不乘上水塔數量。" />
       </div>
     </details>;
   })}</div>

@@ -1,6 +1,7 @@
 import type { Equipment, EstimateInput, EstimateResult, EquipmentSelection } from '@laundrylaunch/estimate-core'
 import { publicConfig } from '../../../release'
 import { Contact, liveConfiguration } from '../../components/ApprovedAssets'
+import { Icon } from '../../components/Icons'
 import { decorationInfo, gasNames, connectionNames, waterInfo } from './content'
 import { islands } from './areas'
 import type { Step } from './draft'
@@ -47,14 +48,17 @@ export const EstimateResultPanel = ({ input, models, onEdit, result, selection, 
   onRestart: () => void
 }) => {
   const range = liveConfiguration && result?.status === 'ready' ? result.range : null
-  const manualRegion = islands.has(input.county) || (liveConfiguration && result?.status === 'invalid')
+  const manualRegion = islands.has(input.county) || result?.status === 'invalid'
   const state = range ? 'ready' : manualRegion ? 'manual' : 'pending'
   const modelMap = new Map(models.map((model) => [model.id, model]))
   const png = estimatePngModel(input, models, selection, result, publicConfig)
   return (
     <div className="results">
       <div className="result-hero" data-qa="result-status" data-status={state}>
-        <p className="eyebrow">{range ? '初步估價｜含稅' : '非正式需求摘要｜不代表可施工'}</p>
+        <div className="result-hero-top">
+          <p className="eyebrow">{range ? '初步估價｜含稅' : '展店規劃摘要'}</p>
+          <Icon name="grid" size={22} />
+        </div>
         {range ? (
           <>
             <strong className="result-amount">NT$ {range.min.toLocaleString('zh-TW')} – {range.max.toLocaleString('zh-TW')}</strong>
@@ -64,16 +68,23 @@ export const EstimateResultPanel = ({ input, models, onEdit, result, selection, 
           <>
             <strong className="result-amount">{manualRegion ? '需人工評估' : '價格待確認'}</strong>
             <p>{manualRegion ? '本案目前無法自動提供價格區間。請由專業人員確認店面及設備條件。'
-              : '設備規格、相容性或計價資料尚待確認，不以零元、測試金額或推估值代替。'}</p>
+              : '目前只整理已選條件。設備相容性與費用資料核定後，才可試算區間。'}</p>
           </>
         )}
       </div>
       {range && result?.warnings.length ? <ul className="note result-warnings">
         {result.warnings.map((warning) => <li key={warning}>{warning}</li>)}
       </ul> : null}
-      {liveConfiguration && result?.status === 'invalid' && result.reasons.length > 0 && (
+      {result?.status === 'invalid' && result.reasons.length > 0 && (
         <ul className="note result-warnings">{result.reasons.slice(0, 4).map((reason) => <li key={reason}>{reason}</li>)}</ul>
       )}
+      {state === 'pending' && <section className="result-readiness" aria-labelledby="readiness-title">
+        <h3 id="readiness-title">還差哪些資料才能估價？</h3>
+        <ul>
+          <li><strong>設備規格與單價</strong><span>型號版本、尺寸、維修清距、能源與核准售價。</span></li>
+          <li><strong>工項範圍與費用</strong><span>基本運送安裝、裝潢、必要設施及地區施工條件。</span></li>
+        </ul>
+      </section>}
       {input.gas === 'natural' && input.naturalGasConnection !== 'existing' && (
         <p className="note">天然氣外部接管未確認，須現勘並另行估價。</p>
       )}
@@ -109,7 +120,7 @@ export const EstimateResultPanel = ({ input, models, onEdit, result, selection, 
         </div>
       </section>
       <PngExport model={png} />
-      <Contact />
+      {liveConfiguration && <Contact />}
       <button type="button" className="button button-secondary" onClick={onRestart}>重新規劃</button>
     </div>
   )
